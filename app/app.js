@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.4';
+const APP_VERSION = '2.1.6';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -1083,6 +1083,7 @@ const ICON = {
   grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></svg>',
   calc: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h.01M15.5 18h.01" stroke-width="2.6"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
@@ -1565,7 +1566,7 @@ VIEWS.batch = () => {
   v.innerHTML = `<p class="note" style="margin:2px 2px 12px">Every finished piece, in one post. Untick any you want to hold back.</p>
     <div class="card flush">${ready.map(p => `<button class="listrow bt-row" data-bt="${p.id}"><span class="check ${o.off.has(p.id) ? '' : 'on'}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>${(p.photos || [])[0] ? `<img class="bt-ph" data-photo="${p.photos[0]}" alt="">` : `<span class="bt-ph none">No photo</span>`}<div class="grow"><div class="t">No. ${pad(p.no)} · ${esc(typeName(p))}</div><div class="s">${esc([woodWords(p).replace(/^./, c => c.toUpperCase()), num$(p.price) != null ? fmt$(num$(p.price)) : 'No price yet'].filter(Boolean).join(' · '))}</div></div></button>`).join('')}</div>
     <div class="tray" style="margin-top:14px">
-      <button class="swrow" data-o="price"><div class="grow"><div class="t">Prices</div><div class="s">In the text and on each photo</div></div><span class="switch ${o.price ? 'on' : ''}"><i></i></span></button>
+      <button class="swrow" data-o="price"><div class="grow"><div class="t">Prices</div><div class="s">In the post text</div></div><span class="switch ${o.price ? 'on' : ''}"><i></i></span></button>
       <button class="swrow" data-o="all"><div class="grow"><div class="t">Every photo of each piece</div><div class="s">Each one numbered. Off: just the main photo</div></div><span class="switch ${o.all ? 'on' : ''}"><i></i></span></button>
       ${S.settings.pageUrl ? `<button class="swrow" data-o="links"><div class="grow"><div class="t">Story links</div><div class="s">A link under each piece</div></div><span class="switch ${o.links ? 'on' : ''}"><i></i></span></button>` : ''}
     </div>
@@ -1575,7 +1576,7 @@ VIEWS.batch = () => {
       <label class="f">Located in</label><input id="btArea" value="${esc(S.settings.area || '')}" placeholder="Pioneer"></div>
     <div class="sec">Post text <button class="btn small tonal" id="btCopy">${ICON.copy || ''}Copy</button></div>
     <textarea id="btT" style="min-height:300px"></textarea>
-    <div class="row" style="margin-top:14px"><button class="btn" id="btPh">Share ${'photos'}</button><button class="btn primary" id="btFb">Open Facebook</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="btPh">${ICON.download || ''}Save photos</button><button class="btn primary" id="btFb">Open Facebook</button></div>
     <p class="note" style="margin-top:10px" id="btN"></p><div style="height:40px"></div>`;
   fillPhotos(v);
   const fill = async () => {
@@ -1583,7 +1584,7 @@ VIEWS.batch = () => {
     if (o.links && S.settings.pageUrl && l.length) { try { const links = await readyLinks(l); l.forEach((p, i) => o.linkOf[p.id] = links[i]); } catch (e) {} }
     $('#btT').value = l.length ? batchText(l, o) : '';
     const n = l.reduce((a, p) => a + (o.all ? (p.photos || []).length : (p.photos || []).length ? 1 : 0), 0), miss = l.filter(p => !(p.photos || []).length);
-    $('#btN').textContent = `${l.length} piece${l.length === 1 ? '' : 's'}, ${n} photo${n === 1 ? '' : 's'}.${miss.length ? ` No photo yet: ${miss.map(p => 'No. ' + pad(p.no)).join(', ')}.` : ''} Share the photos first, then paste the text.`;
+    $('#btN').textContent = `${l.length} piece${l.length === 1 ? '' : 's'}, ${n} photo${n === 1 ? '' : 's'}.${miss.length ? ` No photo yet: ${miss.map(p => 'No. ' + pad(p.no)).join(', ')}.` : ''} Save the photos, then add them from the Bench album and paste the text.`;
   };
   $$('[data-bt]', v).forEach(b => b.onclick = () => { const id = b.dataset.bt; o.off.has(id) ? o.off.delete(id) : o.off.add(id); b.querySelector('.check').classList.toggle('on', !o.off.has(id)); fill(); });
   $$('[data-o]', v).forEach(b => b.onclick = () => { const k = b.dataset.o; o[k] = !o[k]; b.querySelector('.switch').classList.toggle('on', o[k]); fill(); });
@@ -1592,18 +1593,27 @@ VIEWS.batch = () => {
   $('#btArea').onchange = () => { S.settings.area = $('#btArea').value.trim(); save(); fill(); };
   $('#btCopy').onclick = () => copyText($('#btT').value, 'Post text copied');
   $('#btFb').onclick = () => { copyText($('#btT').value, 'Post text copied. Paste it into your post'); openUrl('https://www.facebook.com/'); };
+  // The numbered photos go into the Bench album (Pictures › Bench), named in the order of the post
   $('#btPh').onclick = async () => {
-    toast('Getting the photos ready…'); const ids = [];
-    for (const p of list()) {
-      const pr = num$(p.price), label = `No. ${p.no}${o.price && pr != null ? '   ' + fmt$(pr) : ''}`;
+    const l = list(); if (!l.length) return;
+    toast('Numbering the photos…');
+    const files = [], day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    for (const p of l) {
+      const label = `No. ${p.no}`;   // just the number on the photo; the price lives in the text
       for (const [i, ph] of (o.all ? p.photos || [] : (p.photos || []).slice(0, 1)).entries()) {
         const d = await photoGet(ph); if (!d) continue;
-        const id = 'bt-' + ph; await photoPut(id, await stampPhoto(d, label)); ids.push(id);   // every photo carries its number
+        files.push({ name: `Batch ${day} - ${String(files.length + 1).padStart(2, '0')} No ${p.no}${i ? ' (' + (i + 1) + ')' : ''}.jpg`, b64: (await stampPhoto(d, label)).split(',')[1] });
       }
     }
-    if (!ids.length) return toast('None of these have a photo yet');
-    await sharePhotos(ids, 'batch');
+    if (!files.length) return toast('None of these have a photo yet');
+    if (bridge && bridge.saveImagesTo) {
+      const n = bridge.saveImagesTo(JSON.stringify(files), '');
+      n ? openSheet(`<h2>${n} photo${n === 1 ? '' : 's'} saved</h2><p class="note" style="margin:4px 0 14px">They're in your <b>Bench</b> folder, named <b>Batch ${esc(day)} - 01, 02…</b> in the same order as the post.<br><br>In the Facebook listing, tap Add photos and open the Bench album.</p>
+        <button class="btn primary wide" id="svCopy">Copy the post text</button>`) : toast('Could not save the photos');
+      $('#svCopy')?.addEventListener('click', () => { copyText($('#btT').value, 'Post text copied'); closeSheet(); });
+    } else for (const f of files) saveBytes(Uint8Array.from(atob(f.b64), c => c.charCodeAt(0)), f.name, 'image/jpeg');
   };
+
   fill();
 };
 
