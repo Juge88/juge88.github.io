@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.4';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -109,7 +109,13 @@ function migrate() {
     // 2.0: sold pieces keep the story their buyer has, from here on, even when Bench learns new wording
     S.pieces.forEach(p => { if (p.status === 'sold' && !p.storyEdited && !p.storyLocked) { try { p.story = genStory(p); p.storyLocked = true; } catch (e) {} } });
   }
-  if ((S.version || 1) < 10) { S.version = 10; save(); }
+  if ((S.version || 1) < 11) {
+    // Every knife is $50: the knife type remembers it, and unsold knives without a price pick it up
+    const kn = S.types.find(t => t.id === 'knife'); if (kn && kn.price == null) kn.price = '50';
+    for (const p of S.pieces) { const t = S.types.find(x => x.id === p.type); if (p.status !== 'sold' && !String(p.price || '').trim() && t && t.price) p.price = t.price; }
+    if (!S.settings.area) S.settings.area = 'Pioneer';
+  }
+  if ((S.version || 1) < 11) { S.version = 11; save(); }
   GR.on = S.settings.grain !== false;
   S.shop ??= DEFAULT_SHOP.slice();
   S.woods ??= [];
@@ -999,6 +1005,7 @@ function toast(msg, o = {}) {
 function setTop(title, actions = '', back = stack.length > 1) { $('#title').textContent = title; $('#topActions').innerHTML = actions; $('#backBtn').hidden = !back; $('#top').classList.toggle('sub', !!back); }
 function go(view, params = {}) { stack.push({ view, params }); render(true); scrollTo(0, 0); }
 function back() {
+  if (CAM) { CAM.close(); return true; }
   if (typeof V3 !== 'undefined' && V3.close()) return true;
   if (!$('#sheet').hidden) { closeSheet(); return true; }
   if (stack.length > 1) { const top = stack[stack.length - 1]; if (top.guard && !top.guard()) return true; stack.pop(); render(true); return true; }
@@ -1076,6 +1083,7 @@ const ICON = {
   grip: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/></svg>',
   calc: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h.01M15.5 18h.01" stroke-width="2.6"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -1394,9 +1402,11 @@ VIEWS.pieces = () => {
     const soldHidden = pieceFilter === 'all' && !q ? list.filter(p => p.status === 'sold').length : 0;
     if (soldHidden) list = list.filter(p => p.status !== 'sold');
     if (q) list = list.filter(p => q.split(' ').every(w => pieceText(p).includes(w)));
-    $('#plist').innerHTML = list.map(pieceCard).join('') || `<p class="muted" style="margin:30px 4px">${q ? 'Nothing matches that.' : pieceFilter === 'available' ? 'Nothing finished right now.' : pieceFilter === 'building' ? 'Nothing on the bench right now.' : 'Nothing here yet.'}</p>`;
+    const nReady = n('available'), banner = nReady && !q && (pieceFilter === 'all' || pieceFilter === 'available') ? `<button class="batch-cta" id="toBatch"><div class="grow"><b>${nReady} finished ${nReady === 1 ? 'piece' : 'pieces'} ready to sell</b><span>Post them all at once, each photo numbered</span></div><span class="go">Batch post</span></button>` : '';
+    $('#plist').innerHTML = banner + list.map(pieceCard).join('') || `<p class="muted" style="margin:30px 4px">${q ? 'Nothing matches that.' : pieceFilter === 'available' ? 'Nothing finished right now.' : pieceFilter === 'building' ? 'Nothing on the bench right now.' : 'Nothing here yet.'}</p>`;
     if (soldHidden) $('#plist').insertAdjacentHTML('beforeend', `<div class="list-foot"><span>${soldHidden} sold ${soldHidden === 1 ? 'piece is' : 'pieces are'} in the Gallery</span><button class="btn small" id="showSold">Show sold</button></div>`);
     $('#showSold')?.addEventListener('click', () => { pieceFilter = 'sold'; render(); });
+    $('#toBatch')?.addEventListener('click', () => go('batch'));
     $$('.piece', v).forEach(b => b.onclick = () => go('piece', { id: b.dataset.id }));
     fillPhotos($('#plist'));
   };
@@ -1424,6 +1434,179 @@ function storyCardHTML(p) {
   return `<div class="story-card">${body.map(para).join('')}${more.length ? `<details><summary>About the ${uniqWoods(p.woods).length > 1 ? 'woods' : 'wood'}</summary>${more.map(para).join('')}</details>` : ''}${care.map(para).join('')}${tail.map(para).join('')}</div>`;
 }
 
+/* ---------- Bench's own camera ---------- */
+// Shoot from inside a piece: every shot lands on that piece right away, dated today.
+// Progress shots go on the story page's "how it was made" list; finished shots go in the piece's photos.
+const CAM_TAGS = ['Glue-up', 'Flattening', 'Cutting out', 'Shaping', 'Sanding', 'First coat', 'Final coat'];
+let CAM = null;
+async function cameraFor(p, kind = p.status === 'building' ? 'build' : 'photos') {
+  if (CAM) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('No camera here, picking from photos instead'); return pickInto(p, kind); }
+  const ov = document.createElement('div'); ov.className = 'cam';
+  ov.innerHTML = `<video playsinline muted autoplay></video><div class="cam-flash"></div>
+    <div class="cam-top"><button class="cam-ic" id="cmX" aria-label="Close">${ICON.close}</button><div class="cam-t"><b>No. ${pad(p.no)}</b><span>${esc(typeName(p))}</span></div><button class="cam-ic" id="cmL" aria-label="Flashlight" hidden>${ICON.bolt}</button></div>
+    <div class="cam-msg" id="cmMsg" hidden></div>
+    <div class="cam-tags" id="cmTags" hidden></div>
+    <div class="cam-bot">
+      <div class="cam-seg" id="cmSeg"><button data-k="build">Progress</button><button data-k="photos">Finished</button></div>
+      <div class="cam-row"><button class="cam-thumb" id="cmLast" aria-label="Last photo"></button><button class="cam-shut" id="cmShot" aria-label="Take photo"><i></i></button><button class="cam-done" id="cmDone">Done</button></div>
+    </div>`;
+  document.body.appendChild(ov);
+  const video = ov.querySelector('video'), shots = [];
+  let stream = null, track = null, torch = false, last = null;
+  CAM = { close: () => finish() };
+  const seg = () => $$('#cmSeg button', ov).forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+  seg();
+  $$('#cmSeg button', ov).forEach(b => b.onclick = () => { kind = b.dataset.k; seg(); tags(); });
+  const msg = t => { const m = $('#cmMsg', ov); m.hidden = !t; m.textContent = t || ''; };
+  // After a progress shot: one tap names it, or just keep shooting
+  const tags = () => {
+    const el = $('#cmTags', ov), b = last && last.kind === 'build' && p.buildPhotos.find(x => x.id === last.id);
+    el.hidden = !b;
+    if (!b) return;
+    el.innerHTML = CAM_TAGS.map(t => `<button class="${b.caption === t ? 'on' : ''}" data-t="${t}">${t}</button>`).join('');
+    $$('button', el).forEach(x => x.onclick = () => { b.caption = b.caption === x.dataset.t ? '' : x.dataset.t; save(); tags(); haptic(6); });
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+    video.srcObject = stream; await video.play().catch(() => {});
+    track = stream.getVideoTracks()[0];
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) { const l = $('#cmL', ov); l.hidden = false; l.onclick = async () => { torch = !torch; try { await track.applyConstraints({ advanced: [{ torch }] }); } catch (e) {} l.classList.toggle('on', torch); }; }
+    if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  } catch (e) {
+    msg('Bench needs the camera. Allow it when the phone asks, or turn it on in Settings › Apps › Bench › Permissions.');
+    $('#cmShot', ov).disabled = true;
+  }
+  const grab = async () => {
+    // A full-size still when the phone offers one, otherwise the sharpest frame of the preview
+    try { if (window.ImageCapture && track) { const blob = await new ImageCapture(track).takePhoto(); return await resizePhoto(blob, 1600); } } catch (e) {}
+    const w = video.videoWidth, h = video.videoHeight; if (!w) return null;
+    const sc = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88);
+  };
+  let busy = false;
+  $('#cmShot', ov).onclick = async () => {
+    if (busy) return; busy = true; haptic(18);
+    const fl = ov.querySelector('.cam-flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    try {
+      const url = await grab(); if (!url) return;
+      const id = uid(); await photoPut(id, url);
+      if (kind === 'build') { p.buildPhotos ??= []; p.buildPhotos.push({ id, date: today(), caption: '' }); }
+      else { p.photos ??= []; p.photos.push(id); }
+      save(); last = { id, kind }; shots.push(last);
+      const th = $('#cmLast', ov); th.innerHTML = `<img src="${url}" alt=""><span>${shots.length}</span>`;
+      tags();
+    } catch (e) { toast('That photo did not save. Try again.'); }
+    finally { busy = false; }
+  };
+  $('#cmLast', ov).onclick = () => { if (shots.length) finish(true); };
+  function finish(openLast) {
+    if (!CAM) return; CAM = null;
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    ov.remove();
+    if (shots.length) { autoPublish(15000); toast(`${shots.length} photo${shots.length > 1 ? 's' : ''} added to No. ${pad(p.no)}`); }
+    const top = stack[stack.length - 1];
+    if (top.view === 'piece' && top.params.id === p.id) render(); else if (shots.length) go('piece', { id: p.id });
+    if (openLast && last && last.kind === 'build') setTimeout(() => buildPhotoSheet(p, p.buildPhotos.find(b => b.id === last.id)), 250);
+  }
+  $('#cmX', ov).onclick = () => finish(); $('#cmDone', ov).onclick = () => finish();
+}
+// No camera (a computer without one, or the camera was refused): pick from the phone's photos instead
+async function pickInto(p, kind) {
+  const ids = []; await addPhotos(ids); if (!ids.length) return;
+  if (kind === 'build') ids.forEach(i => p.buildPhotos.push({ id: i, date: today(), caption: '' })); else (p.photos ??= []).push(...ids);
+  save(); autoPublish(15000); render();
+}
+
+/* ---------- Batch post ---------- */
+// One Facebook post with every finished piece. Each main photo is stamped with its number and price,
+// so people just comment "No. 26" and the text below lines up with the photos.
+let BATCH = null;   // which pieces are in, and the options, kept while you go back and forth
+const woodWords = p => { const n = [...new Set(p.woods)].map(id => woodById(id)?.name).filter(Boolean).map(w => /^[A-Z][a-z]+ [A-Z]|^(African|Brazilian|Spanish|Honduran|Peruvian|Indian|Osage|Macassar|Santos|Bolivian|Australian|Black|Red|Hard|Soft|White) /.test(w) && /^(African|Brazilian|Spanish|Honduran|Peruvian|Indian|Osage|Macassar|Santos|Bolivian|Australian)/.test(w) ? w : w.toLowerCase()); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || ''; };
+const tplWords = p => typeById(p.type).slots.map(sl => { const t = tplById((p.templates || {})[sl.name]); return t ? `${t.name} ${sl.name.toLowerCase()}` : ''; }).filter(Boolean).join(', ');
+const BATCH_TOP = 'Handmade sourdough bread knives, these have stainless blades and screws. Food safe finish, no stains or dyes, and razor sharp.';
+const BATCH_END = 'Message me for availability for specific knives or if you need one left handed.\n\nBundle deals with my other items.';
+function batchText(list, o) {
+  const st = S.settings, L = [st.batchTop ?? BATCH_TOP, ''];
+  if (list.length > 1) L.push('Each photo is numbered. Tell me the number you want:');
+  for (const p of list) {
+    const pr = num$(p.price), w = woodWords(p), sp = p.special && p.special.trim() ? ' — ' + p.special.trim().replace(/[.!]$/, '') : '';
+    L.push(`No. ${p.no}: ${w ? w.charAt(0).toUpperCase() + w.slice(1) : typeName(p)}${o.price && pr != null ? ` · ${fmt$(pr)}` : ''}${sp}`);
+    if (o.links && o.linkOf[p.id]) L.push(`   ${o.linkOf[p.id]}`);
+  }
+  L.push('', st.batchEnd ?? BATCH_END);
+  if (st.area) L.push('', `Located and made in ${st.area}`);
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// The main photo with a label in the corner: "No. 026  $85"
+function stampPhoto(url, label) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      const fs = Math.round(Math.max(c.width, c.height) * 0.042), pad = Math.round(fs * 0.55);
+      g.font = `800 ${fs}px Archivo, sans-serif`; const w = g.measureText(label).width + pad * 2, h = fs + pad * 1.4, x = Math.round(fs * 0.6), y = c.height - h - Math.round(fs * 0.6);
+      g.fillStyle = 'rgba(14,33,22,.86)'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill();
+      g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(label, x + pad, y + h / 2 + fs * 0.04);
+      res(c.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => res(url); img.src = url;
+  });
+}
+VIEWS.batch = () => {
+  setTop('Batch post');
+  const ready = S.pieces.filter(p => p.status === 'available').sort((a, b) => a.no - b.no);
+  BATCH ||= { off: new Set(), price: true, links: false, all: false };
+  const o = BATCH, v = $('#view');
+  const list = () => ready.filter(p => !o.off.has(p.id));
+  if (!ready.length) { v.innerHTML = '<p class="muted" style="margin:30px 4px">Nothing is marked Finished right now. Finished pieces show up here, ready to post together.</p>'; return; }
+  v.innerHTML = `<p class="note" style="margin:2px 2px 12px">Every finished piece, in one post. Untick any you want to hold back.</p>
+    <div class="card flush">${ready.map(p => `<button class="listrow bt-row" data-bt="${p.id}"><span class="check ${o.off.has(p.id) ? '' : 'on'}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>${(p.photos || [])[0] ? `<img class="bt-ph" data-photo="${p.photos[0]}" alt="">` : `<span class="bt-ph none">No photo</span>`}<div class="grow"><div class="t">No. ${pad(p.no)} · ${esc(typeName(p))}</div><div class="s">${esc([woodWords(p).replace(/^./, c => c.toUpperCase()), num$(p.price) != null ? fmt$(num$(p.price)) : 'No price yet'].filter(Boolean).join(' · '))}</div></div></button>`).join('')}</div>
+    <div class="tray" style="margin-top:14px">
+      <button class="swrow" data-o="price"><div class="grow"><div class="t">Prices</div><div class="s">In the text and on each photo</div></div><span class="switch ${o.price ? 'on' : ''}"><i></i></span></button>
+      <button class="swrow" data-o="all"><div class="grow"><div class="t">Every photo of each piece</div><div class="s">Each one numbered. Off: just the main photo</div></div><span class="switch ${o.all ? 'on' : ''}"><i></i></span></button>
+      ${S.settings.pageUrl ? `<button class="swrow" data-o="links"><div class="grow"><div class="t">Story links</div><div class="s">A link under each piece</div></div><span class="switch ${o.links ? 'on' : ''}"><i></i></span></button>` : ''}
+    </div>
+    <div class="tray"><div class="tray-h">Your usual lines <span class="small muted">saved for next time</span></div>
+      <label class="f" style="margin-top:0">Top</label><textarea id="btTop" style="min-height:80px">${esc(S.settings.batchTop ?? BATCH_TOP)}</textarea>
+      <label class="f">Bottom</label><textarea id="btEnd" style="min-height:80px">${esc(S.settings.batchEnd ?? BATCH_END)}</textarea>
+      <label class="f">Located in</label><input id="btArea" value="${esc(S.settings.area || '')}" placeholder="Pioneer"></div>
+    <div class="sec">Post text <button class="btn small tonal" id="btCopy">${ICON.copy || ''}Copy</button></div>
+    <textarea id="btT" style="min-height:300px"></textarea>
+    <div class="row" style="margin-top:14px"><button class="btn" id="btPh">Share ${'photos'}</button><button class="btn primary" id="btFb">Open Facebook</button></div>
+    <p class="note" style="margin-top:10px" id="btN"></p><div style="height:40px"></div>`;
+  fillPhotos(v);
+  const fill = async () => {
+    const l = list(); o.linkOf = {};
+    if (o.links && S.settings.pageUrl && l.length) { try { const links = await readyLinks(l); l.forEach((p, i) => o.linkOf[p.id] = links[i]); } catch (e) {} }
+    $('#btT').value = l.length ? batchText(l, o) : '';
+    const n = l.reduce((a, p) => a + (o.all ? (p.photos || []).length : (p.photos || []).length ? 1 : 0), 0), miss = l.filter(p => !(p.photos || []).length);
+    $('#btN').textContent = `${l.length} piece${l.length === 1 ? '' : 's'}, ${n} photo${n === 1 ? '' : 's'}.${miss.length ? ` No photo yet: ${miss.map(p => 'No. ' + pad(p.no)).join(', ')}.` : ''} Share the photos first, then paste the text.`;
+  };
+  $$('[data-bt]', v).forEach(b => b.onclick = () => { const id = b.dataset.bt; o.off.has(id) ? o.off.delete(id) : o.off.add(id); b.querySelector('.check').classList.toggle('on', !o.off.has(id)); fill(); });
+  $$('[data-o]', v).forEach(b => b.onclick = () => { const k = b.dataset.o; o[k] = !o[k]; b.querySelector('.switch').classList.toggle('on', o[k]); fill(); });
+  $('#btTop').onchange = () => { S.settings.batchTop = $('#btTop').value.trim(); save(); fill(); };
+  $('#btEnd').onchange = () => { S.settings.batchEnd = $('#btEnd').value.trim(); save(); fill(); };
+  $('#btArea').onchange = () => { S.settings.area = $('#btArea').value.trim(); save(); fill(); };
+  $('#btCopy').onclick = () => copyText($('#btT').value, 'Post text copied');
+  $('#btFb').onclick = () => { copyText($('#btT').value, 'Post text copied. Paste it into your post'); openUrl('https://www.facebook.com/'); };
+  $('#btPh').onclick = async () => {
+    toast('Getting the photos ready…'); const ids = [];
+    for (const p of list()) {
+      const pr = num$(p.price), label = `No. ${p.no}${o.price && pr != null ? '   ' + fmt$(pr) : ''}`;
+      for (const [i, ph] of (o.all ? p.photos || [] : (p.photos || []).slice(0, 1)).entries()) {
+        const d = await photoGet(ph); if (!d) continue;
+        const id = 'bt-' + ph; await photoPut(id, await stampPhoto(d, label)); ids.push(id);   // every photo carries its number
+      }
+    }
+    if (!ids.length) return toast('None of these have a photo yet');
+    await sharePhotos(ids, 'batch');
+  };
+  fill();
+};
+
 VIEWS.piece = ({ id }) => {
   const p = S.pieces.find(x => x.id === id); if (!p) return back();
   const type = typeById(p.type);
@@ -1442,7 +1625,7 @@ VIEWS.piece = ({ id }) => {
     <div class="pd-meta">${esc(meta.join(', '))}</div>
     <div class="stepper3" id="stage">${[['building', 'Building'], ['available', 'Finished'], ['sold', 'Sold']].map(([k, l], i) => `<button data-stage="${k}" class="${i === at ? 'on' : i < at ? 'done' : ''}">${l}<small>${i <= at ? dates[k] || '' : ''}</small></button>`).join('')}</div>
     <div class="acts">
-      <button id="aList">${ICON.text}Listing</button><button id="aQr">${ICON.qr}QR tag</button><button id="aCard">${ICON.card}Print card</button><button id="aPage">${ICON.page}Story page</button></div>
+      <button id="aCam" class="cam-act">${ICON.camera}Photo</button><button id="aList">${ICON.text}Listing</button><button id="aQr">${ICON.qr}QR tag</button><button id="aCard">${ICON.card}Print card</button><button id="aPage">${ICON.page}Story page</button></div>
     ${pr != null || wc ? `<div class="money"><div><b>${pr != null ? fmt$(pr) : '—'}</b><span>Price</span></div><div><b>${wc ? fmt$(wc.v) : '—'}</b><span>Wood${wc && wc.est ? ', est.' : ''}</span></div><div><b>${pr != null && wc ? fmt$(pr - wc.v) : '—'}</b><span>Profit</span></div></div>` : ''}
     ${p.woods.length ? `<div class="sec">Woods <span class="small muted">${type.board || type.bowl ? '' : p.woods.length > 1 ? `${p.woods.length} strips${stripW(p) ? `, ${fracHTML(stripW(p).reduce((a, x) => a + x, 0))} wide` : ''}` : ''}</span></div>${lamHTML(p)}` : ''}
     <div class="sec">Details</div>
@@ -1456,10 +1639,10 @@ VIEWS.piece = ({ id }) => {
       ${p.status === 'sold' ? `<dt>Sold</dt><dd>${esc([p.soldTo, p.soldDate ? new Date(p.soldDate + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''].filter(Boolean).join(', ') || 'Yes')}</dd>` : ''}
       ${p.notes ? `<dt>Notes</dt><dd>${esc(p.notes)}</dd>` : ''}
     </dl></div>
-    <div class="sec">Progress photos <button class="btn small tonal" id="addBuild">${ICON.plus}Add</button></div>
+    <div class="sec">Progress photos <span class="row" style="gap:6px;flex:none"><button class="btn small tonal" id="addBuild">${ICON.plus}From photos</button><button class="btn small primary" id="camBuild">${ICON.camera}Take</button></span></div>
     ${p.buildPhotos.length ? `<div class="timeline">${[...p.buildPhotos].sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(b => `
       <button class="tl" data-b="${b.id}"><img data-photo="${b.id}" alt=""><div class="tlm"><div class="small muted">${esc(shortDate(b.date))}</div><div>${esc(b.caption || 'Add a caption')}</div>${b.hide ? '<div class="hide">Not on the story page</div>' : ''}</div></button>`).join('')}</div>`
-      : '<p class="note" style="margin-top:0">Glue-up, shaping, first coat of finish. Snap them as you go; they show on the story page under the story.</p>'}
+      : '<p class="note" style="margin-top:0">Glue-up, shaping, first coat of finish. Tap Take to shoot them right here as you go; they show on the story page under the story.</p>'}
     <div class="sec">Story <button class="btn small tonal" id="editStory">${ICON.edit}Edit</button></div>
     ${storyCardHTML(p)}
     ${p.storyEdited ? `<p class="note">You edited this story. <button class="btn small ghost" id="regen">Write it again from the details</button></p>` : p.storyLocked ? `<p class="note">Kept as it was when it sold, so the buyer's page stays the same. <button class="btn small ghost" id="regen">Write it again</button></p>` : ''}
@@ -1477,6 +1660,8 @@ VIEWS.piece = ({ id }) => {
   $('#aQr').onclick = () => qrSheet(p);
   $('#aCard').onclick = () => S.settings.pageUrl ? printCardsSheet(p) : pageSetupSheet(() => printCardsSheet(p));
   $('#aPage').onclick = () => openStoryPage(p);
+  $('#aCam').onclick = () => cameraFor(p);
+  $('#camBuild').onclick = () => cameraFor(p, 'build');
   $('#addBuild').onclick = async () => {
     const ids = []; await addPhotos(ids); if (!ids.length) return;
     ids.forEach(i => p.buildPhotos.push({ id: i, date: today(), caption: '' })); save(); autoPublish(15000); render();
@@ -2013,7 +2198,7 @@ function boardCutSheet(p) {
 }
 const blankPiece = (type, extra = {}) => ({
   id: uid(), no: nextNo(), type: type || S.types[0]?.id, templates: {}, woods: [], finish: S.settings.defaultFinish,
-  size: '', price: '', cost: '', status: 'building', date: today(), photos: [], buildPhotos: [], notes: '', special: '', ...extra
+  size: '', price: (S.types.find(t => t.id === (type || S.types[0]?.id)) || {}).price || '', cost: '', status: 'building', date: today(), photos: [], buildPhotos: [], notes: '', special: '', ...extra
 });
 
 VIEWS.editPiece = ({ id }, frame) => {
@@ -2191,6 +2376,7 @@ function pieceMenu(p, inside = false) {
   actionSheet(`${typeName(p)} No. ${pad(p.no)}`, [
     !inside && ['Open', () => go('piece', { id: p.id })],
     !inside && ['Edit', () => go('editPiece', { id: p.id })],
+    ['Take a photo', () => cameraFor(p)],
     ['Make another like it', () => duplicatePiece(p)],
     p.status !== 'building' && ['Mark as building', () => setStatus(p, 'building')],
     p.status !== 'available' && ['Mark as finished', () => setStatus(p, 'available')],
@@ -3040,7 +3226,7 @@ VIEWS.setListing = () => {
   setTop('Listings');
   const st = S.settings, v = $('#view');
   v.innerHTML = `<div class="tray" style="margin-top:4px"><label class="f" style="margin-top:0">End of every listing</label><textarea id="lend" style="min-height:90px">${esc(st.listingEnd)}</textarea>
-    <label class="f">Pickup area <span>Shown in the Marketplace helper so you can paste it</span></label><input id="larea" value="${esc(st.area || '')}" placeholder="Ione, CA">
+    <label class="f">Pickup area <span>Shown in the Marketplace helper so you can paste it</span></label><input id="larea" value="${esc(st.area || '')}" placeholder="Pioneer">
     <p class="note">Listings are written from each piece's details. Open a piece and tap Listing to copy it into Facebook Marketplace.</p></div>`;
   $('#lend').onchange = () => { st.listingEnd = $('#lend').value.trim(); save(); };
   $('#larea').onchange = () => { st.area = $('#larea').value.trim(); save(); };
@@ -3117,6 +3303,7 @@ VIEWS.editType = ({ id }, frame) => {
   v.innerHTML = `
     <div class="tray"><label class="f" style="margin-top:0">Name</label><input id="tn" value="${esc(t.name)}" placeholder="e.g. Charcuterie board">
     <label class="f">In a sentence it's a…</label><input id="tno" value="${esc(t.noun)}" placeholder="e.g. board">
+    <label class="f">Usual price <span>New ones start at this</span></label><input id="tpr" inputmode="decimal" value="${esc(t.price || '')}" placeholder="e.g. 50">
     <label class="f">How it's made</label>
     <div class="seg" id="tk"><button data-tk="tpl" class="${!t.board ? 'on' : ''}">From templates</button><button data-tk="board" class="${t.board ? 'on' : ''}">Board (no template)</button></div></div>
     <div class="tray" id="slotBox" ${t.board ? 'hidden' : ''}>
@@ -3131,7 +3318,7 @@ VIEWS.editType = ({ id }, frame) => {
     <label class="f">Care instructions</label><textarea id="tc">${esc(t.care)}</textarea>
     ${t.byKind ? '<p class="note">Kitchen tools take their name and care from the head you pick. Edit those under Head kinds.</p>' : ''}</div>
     ${ex && !used ? `<button class="btn wide danger" id="dt" style="margin-top:24px">Remove this type</button>` : ex ? `<p class="note center" style="margin-top:24px">${S.pieces.filter(p => p.type === t.id).length} of your pieces use this type, so it can't be removed yet.</p>` : ''}<div style="height:30px"></div>`;
-  const read = () => { t.name = $('#tn').value.trim(); t.noun = $('#tno').value.trim(); $$('[data-sn]', v).forEach(i => t.slots[+i.dataset.sn].name = i.value.trim() || 'Part'); t.build = $('#tb').value.trim(); t.care = $('#tc').value.trim(); };
+  const read = () => { t.name = $('#tn').value.trim(); t.noun = $('#tno').value.trim(); t.price = $('#tpr').value.replace(/[^\d.]/g, ''); $$('[data-sn]', v).forEach(i => t.slots[+i.dataset.sn].name = i.value.trim() || 'Part'); t.build = $('#tb').value.trim(); t.care = $('#tc').value.trim(); };
   $$('[data-tk]', v).forEach(b => b.onclick = () => { read(); t.board = b.dataset.tk === 'board'; if (t.board) { t.slots = []; t.join = 'none'; } render(); });
   $$('[data-sg]', v).forEach(sel => sel.onchange = () => {
     const i = +sel.dataset.sg;
