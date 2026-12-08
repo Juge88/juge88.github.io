@@ -223,6 +223,30 @@ nav button.on svg{color:var(--red2)}
 .rwhy{color:var(--ink2);font-size:15px}
 .satrow .rate{margin-top:2px}
 [data-skin=red] .stars{color:var(--red)}
+/* v21 layout: compact "pointing at" strip on the Sky tab, Setup groups, planet rows, sub-sections */
+.strip{display:flex;gap:12px;align-items:center;margin:12px 0 0;padding:12px 14px;border-radius:22px;background:linear-gradient(155deg,rgba(255,255,255,.09),rgba(255,255,255,.03) 62%);border:1px solid var(--line2);min-height:104px}
+.strip .compass{width:60px;height:60px}
+.strip .tph{width:60px;height:60px;border-radius:50%;object-fit:cover;flex:none;border:2px solid rgba(255,255,255,.7)}
+.strip .tn{font:400 21px/1.25 var(--f-disp);letter-spacing:.02em;margin:1px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strip .tl{font-size:17px;line-height:1.3;color:var(--ink2)}
+.strip .tl b{color:var(--ink)}
+.strip .pill{margin-top:8px;padding:5px 11px;font-size:14px;white-space:nowrap}
+h2.grp{margin:28px 4px 4px}
+h1.pg+h2.grp{margin-top:4px}
+.sub{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.sub h3{margin:0 0 4px;font-size:17px}
+.plr{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.plr:first-child{border-top:0;padding-top:6px}
+.plr canvas{width:48px;height:48px;flex:none;margin-top:0}
+.stack{display:flex;flex-direction:column;gap:8px}
+.mission .big{margin-top:4px}
+.plr .nmr{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plr .nm{font-size:19px;font-weight:700;line-height:1.25}
+.plr .ln{font-size:15px;color:var(--ink2)}
+.plr .ln.up{color:var(--good)}
+.plr .rate{margin-top:4px}
+.plr .ex{font-size:14px;color:var(--ink3);margin-top:4px;line-height:1.35}
+.plr button{flex:none}
 </style>
 </head>
 <body>
@@ -240,48 +264,41 @@ nav button.on svg{color:var(--red2)}
     <ul id="results" hidden></ul>
   </div>
   <div class="quick" id="quick"></div>
-  <div class="hero" id="tgt"></div>
+  <div class="strip" id="tgt"></div>
   <div class="domewrap"><canvas class="dome" id="dome" aria-label="Map of the sky above you. Tap anything to point at it."></canvas></div>
   <div class="zoom"><button id="zout" aria-label="Zoom out">&minus;</button><div id="dz"></div><button id="zin" aria-label="Zoom in">+</button></div>
   <div class="toggles" id="layers"></div>
-  <div class="card mission" id="mission"></div>
-  <div class="card" id="sats"></div>
-  <div class="card" id="wx"></div>
   <div class="card">
     <h2>Time travel</h2>
     <div class="row"><span class="grow num" id="simLabel">Right now</span><button class="sm" id="simNow">Back to now</button></div>
     <input type="range" id="sim" min="-720" max="720" step="5" value="0" aria-label="Move time earlier or later">
     <div class="small">Slide to see the sky earlier or later tonight.</div>
   </div>
+  <div class="card" id="tgtAbout" hidden></div>
 </section>
 
-<section class="tab" id="t-iss">
+<section class="tab" id="t-night">
   <div class="hero" id="issHero"></div>
-  <canvas class="wide" id="map" aria-label="World map with the space station's path"></canvas>
-  <div class="small" style="margin-top:8px">The red dot is the space station. The white dot is you. The dark side of Earth is in night.</div>
-  <div class="card kv" id="issKv"></div>
-  <div class="row" style="margin-top:20px"><h2 class="grow" style="margin:0">Upcoming passes</h2></div>
-  <label class="cb passes-opt"><span class="grow">Also show passes you can’t see</span><input type="checkbox" id="allPass"></label>
-  <div id="passes"></div>
+  <details class="acc" id="issMore"><summary><span>All passes and the live map</span><small></small></summary>
+    <div class="accb">
+    <canvas class="wide" id="map" aria-label="World map with the space station's path"></canvas>
+    <div class="small" style="margin-top:8px">The red dot is the space station. The white dot is you. The dark side of Earth is in night.</div>
+    <div class="kv" id="issKv" style="margin-top:14px"></div>
+    <h2 style="margin-top:22px">Upcoming passes</h2>
+    <label class="cb passes-opt"><span class="grow">Also show passes you can’t see</span><input type="checkbox" id="allPass"></label>
+    <div id="passes"></div></div>
+  </details>
+  <div class="card" id="wx"></div>
+  <div class="card"><h2>Planets and the Moon</h2><div id="planets"></div></div>
+  <div class="card mission" id="mission"></div>
+  <div class="card" id="sats"></div>
 </section>
-
-<section class="tab" id="t-planets"><h2 style="margin-top:4px">Planets and the Moon tonight</h2><div id="planets"></div></section>
 
 <section class="tab" id="t-ptr">
   <div class="hero" id="ptrHero"></div>
   <div class="quick" id="quick2" aria-label="Choose what the arm points at"></div>
   <canvas class="arm" id="arm" aria-label="Picture of the pointer and where its arm is aimed"></canvas>
   <div class="small" id="armNote" style="margin:8px 0" aria-live="polite">Drag the picture to turn it.</div>
-  <div class="card" id="manual">
-    <h2>Move it yourself</h2>
-    <div class="row" style="margin-top:6px"><span class="grow">Turn</span><b class="num" id="mAzV"></b></div>
-    <input type="range" id="mAz" min="0" max="359" step="1" value="180" aria-label="Turn the arm to a compass direction">
-    <div class="row"><span class="grow">Tilt</span><b class="num" id="mAltV"></b></div>
-    <input type="range" id="mAlt" min="0" max="90" step="1" value="45" aria-label="Tilt the arm up or down">
-    <div class="small" id="motors" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:14px"><button class="pri grow" id="mBack">Back to tracking</button><button class="grow" id="tourBtn">Show me how it works</button></div>
-    <p class="about" id="howTxt"></p>
-  </div>
   <div class="card">
     <div class="ledrow">
       <canvas class="ring" id="ring" width="300" height="300" aria-label="The light ring"></canvas>
@@ -290,11 +307,25 @@ nav button.on svg{color:var(--red2)}
     <button class="pri" id="press" style="width:100%;margin-top:16px">Press the button</button>
     <div class="small" id="ptrNote" style="margin-top:8px"></div>
   </div>
+  <details class="acc" id="manualAcc"><summary><span>Move it by hand</span><small>Turn, tilt, and a tour</small></summary>
+    <div class="accb" id="manual">
+    <div class="row"><span class="grow">Turn</span><b class="num" id="mAzV"></b></div>
+    <input type="range" id="mAz" min="0" max="359" step="1" value="180" aria-label="Turn the arm to a compass direction">
+    <div class="row"><span class="grow">Tilt</span><b class="num" id="mAltV"></b></div>
+    <input type="range" id="mAlt" min="0" max="90" step="1" value="45" aria-label="Tilt the arm up or down">
+    <div class="small" id="motors" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:14px"><button class="pri grow" id="mBack">Back to tracking</button><button class="grow" id="tourBtn">Show me how it works</button></div>
+    <p class="about" id="howTxt"></p></div>
+  </details>
+  <details class="acc" id="healthAcc"><summary><span>Pointer health</span><small id="hlSum"></small></summary>
+    <div class="accb"><div class="kv" id="ptrKv2"></div></div>
+  </details>
 </section>
 
 <section class="tab" id="t-set">
   <h1 class="pg">Setup</h1>
-  <details class="acc" open><summary><span>Location</span><small id="locSum"></small></summary>
+  <h2 class="grp">Everyday</h2>
+  <details class="acc" id="locAcc"><summary><span>Location</span><small id="locSum"></small></summary>
     <div class="accb">
     <div class="small" id="locNow" style="margin:0 0 10px"></div>
     <div class="row"><input class="grow" type="text" id="place" placeholder="ZIP code, like 95640" aria-label="ZIP code or city" inputmode="numeric"><button class="pri" id="placeGo">Find</button></div>
@@ -323,15 +354,12 @@ nav button.on svg{color:var(--red2)}
       <div class="row"><button class="pri" id="plSave" type="button">Save</button><button id="plCancel" type="button">Cancel</button><button id="plDel" type="button" hidden>Delete</button></div>
     </div></div>
   </details>
-  <details class="acc"><summary><span>Space station alert</span><small id="alSum"></small></summary>
+  <details class="acc"><summary><span>Alert and light ring</span><small id="alSum"></small></summary>
     <div class="accb">
     <label class="cb"><span class="grow">Pulse the light ring before a visible pass</span><input type="checkbox" id="alertOn"></label>
     <div class="row"><span class="grow">Start warning</span><b class="num" id="leadV"></b></div>
-    <input type="range" id="lead" min="3" max="30" step="1" aria-label="Minutes of warning"></div>
-  </details>
-  <details class="acc"><summary><span>Light ring</span><small id="lrSum"></small></summary>
-    <div class="accb">
-    <div class="row"><span class="grow">Daytime brightness</span><b class="num" id="bdV"></b></div><input type="range" id="bd" min="5" max="100" aria-label="Daytime brightness">
+    <input type="range" id="lead" min="3" max="30" step="1" aria-label="Minutes of warning">
+    <div class="row" style="margin-top:8px"><span class="grow">Daytime brightness</span><b class="num" id="bdV"></b></div><input type="range" id="bd" min="5" max="100" aria-label="Daytime brightness">
     <div class="row"><span class="grow">After dark brightness</span><b class="num" id="bnV"></b></div><input type="range" id="bn" min="1" max="100" aria-label="Night brightness">
     <div class="legend" id="legend"></div></div>
   </details>
@@ -339,20 +367,28 @@ nav button.on svg{color:var(--red2)}
     <div class="accb"><div class="small">After the space station, the button visits these when they’re up, then your places.</div><div id="cycle"></div></div>
   </details>
   <details class="acc"><summary><span>Night vision</span><small id="nvSum"></small></summary>
-    <div class="accb"><div class="small" style="margin-bottom:10px">Red light keeps your eyes used to the dark at the telescope.</div>
+    <div class="accb"><div class="small" style="margin-bottom:10px">Red light keeps your eyes used to the dark at the telescope. The Night button at the top turns it on and off.</div>
     <select id="redMode" aria-label="Night vision"><option value="off">Off</option><option value="auto">On automatically after dark</option><option value="on">Always on</option></select></div>
   </details>
-  <details class="acc" id="northAcc"><summary><span>Set north</span><small id="northSum">Aim the arm at north</small></summary>
+
+  <h2 class="grp">Aim the arm</h2>
+  <details class="acc" id="northAcc"><summary><span>Set north</span><small id="northSum">Do this after moving it</small></summary>
     <div class="accb"><div class="small">Do this whenever the pointer is moved. Pick what to line the rod up with. The arm swings to where the pointer <i>thinks</i> that is. Then nudge it until the rod really points at it and tap Save. The nudge buttons appear after you pick.</div>
-    <div class="row" id="nlPick" style="margin-top:12px;flex-wrap:wrap;gap:8px"><button class="pri grow" data-nls="moon">Line up with the Moon</button><button class="pri grow" data-nls="sun">Line up with the Sun</button><button class="grow" data-nls="north">Aim at north (North Star or compass)</button></div>
+    <div class="stack" id="nlPick" style="margin-top:12px"><button class="pri grow" data-nls="moon">Line up with the Moon</button><button class="pri grow" data-nls="sun">Line up with the Sun</button><button class="grow" data-nls="north">Aim at north (North Star or compass)</button></div>
     <div class="small" id="nlHelp" style="margin-top:10px" hidden></div>
     <div id="nlCtl" hidden>
       <div class="row" style="margin-top:12px;gap:8px"><button class="grow" data-nl="-15" aria-label="Turn left 15 degrees">◀◀ 15°</button><button class="grow" data-nl="-1" aria-label="Turn left 1 degree">◀ 1°</button><button class="grow" data-nl="1" aria-label="Turn right 1 degree">1° ▶</button><button class="grow" data-nl="15" aria-label="Turn right 15 degrees">15° ▶▶</button></div>
       <div class="small" style="margin-top:8px;text-align:center">◀ turns the arm left (counterclockwise from above), ▶ turns it right.</div>
       <div class="row" style="margin-top:12px"><button class="pri grow" id="nlSave">Save north</button><button class="grow" id="nlCancel">Cancel</button></div>
+    </div>
+    <div class="sub">
+      <h3>Compass</h3>
+      <label class="cb"><span class="grow">Use the compass <small>(checks once at power-up, with the arm parked, whether the pointer was turned; turn off if it guesses wrong)</small></span><input type="checkbox" id="useComp" checked></label>
+      <div class="row"><button class="sm" id="calBtn">Recalibrate compass</button><button class="sm" id="northBtn">Case mark faces north</button></div>
+      <div class="small" style="margin-top:10px">Recalibrate: tap it, then slowly turn the whole pointer one full circle clockwise as seen from above (30 seconds). Then set the case down with its north mark (the red light) facing north and tap “Case mark faces north”.</div>
     </div></div>
   </details>
-  <details class="acc" id="lineup"><summary><span>Line it up</span><small>Check the arm’s aim</small></summary>
+  <details class="acc" id="lineup"><summary><span>Fine-tune the arm</span><small>Tests, trim, speed</small></summary>
     <div class="accb">
     <div class="small">Tap a test. The arm aims from the case’s north mark (the red light), not the compass, and the amber light shows where it should point.</div>
     <div class="row" id="luBtns" style="margin-top:10px;flex-wrap:wrap"><button class="sm" data-lu="n">North mark</button><button class="sm" data-lu="e">East</button><button class="sm" data-lu="s">South</button><button class="sm" data-lu="w">West</button><button class="sm" data-lu="up">Straight up</button><button class="sm" data-lu="hs">Horizon (south)</button><button class="sm" data-lu="hn">Horizon (north)</button></div>
@@ -361,26 +397,33 @@ nav button.on svg{color:var(--red2)}
     <div class="row"><span class="grow">Turn trim</span><b class="num" id="panTrimV"></b></div><input type="range" id="panTrim" min="-45" max="45" step="1" value="0" aria-label="Turn trim in degrees">
     <div class="row"><span class="grow">Tilt trim</span><b class="num" id="tiltTrimV"></b></div><input type="range" id="tiltTrim" min="-45" max="45" step="1" value="0" aria-label="Tilt trim in degrees">
     <div class="row"><span class="grow">Level <small>(upright right but flat isn’t? Tap a Horizon test, then slide until the arm is flat)</small></span><b class="num" id="tiltLevelV"></b></div><input type="range" id="tiltLevel" min="-20" max="20" step="1" value="0" aria-label="Level adjustment in degrees">
+    <div class="sub">
+      <h3>Motors</h3>
+      <div class="row"><span class="grow">Arm speed <small>(faster can mean less chatter near upright)</small></span><b class="num" id="armSpdV"></b></div><input type="range" id="armSpd" min="30" max="300" step="10" value="90" aria-label="Arm speed in degrees per second">
+      <div class="row" style="margin:8px 0 6px"><button class="sm grow" id="swingBtn">Test swing (up and back)</button></div>
+      <label class="cb"><span class="grow">Quiet when still <small>(motors rest once the arm is locked on; turn off if the arm sags)</small></span><input type="checkbox" id="restSv" checked></label>
+    </div>
     <button class="pri" id="luBack" style="width:100%;margin-top:12px">Done, back to tracking</button></div>
   </details>
+
+  <h2 class="grp">Phones and updates</h2>
   <details class="acc" id="rlAcc"><summary><span>Use it anywhere</span><small id="rlSum"></small></summary>
     <div class="accb"><p class="small" id="rlTx" style="margin:4px 0 10px"></p>
     <div class="row" id="rlPaste" hidden style="margin-bottom:10px"><input type="text" id="rlIn" class="grow" placeholder="Paste the link or code" autocapitalize="characters" autocomplete="off" style="min-width:0"><button class="sm" id="rlGo">Link</button></div>
     <div class="row"><button class="sm" id="rlOpen">Open the online app</button><button class="sm" id="rlShare">Share the link</button><button class="sm" id="rlForget">Unlink this phone</button></div></div>
   </details>
-  <details class="acc"><summary><span>Pointer tools</span><small id="toolSum"></small></summary>
-    <div class="accb"><div class="row" style="margin-top:4px"><span class="grow">Arm speed <small>(faster can mean less chatter near upright)</small></span><b class="num" id="armSpdV"></b></div><input type="range" id="armSpd" min="30" max="300" step="10" value="90" aria-label="Arm speed in degrees per second">
-    <div class="row" style="margin:8px 0 12px"><button class="sm grow" id="swingBtn">Test swing (up and back)</button></div>
-    <label class="cb"><span class="grow">Quiet when still <small>(motors rest once the arm is locked on; turn off if the arm sags)</small></span><input type="checkbox" id="restSv" checked></label><label class="cb"><span class="grow">Use the compass <small>(checks once at power-up, with the arm parked, whether the pointer was turned; turn off if it guesses wrong)</small></span><input type="checkbox" id="useComp" checked></label><div class="row"><button class="sm" id="calBtn">Recalibrate compass</button><button class="sm" id="northBtn">Set north by hand</button><button class="sm" id="fwBtn">Check for updates</button><button class="sm" id="fwFile">Install from a file</button></div>
-    <div class="small" style="margin-top:10px">Recalibrate: tap it, then slowly turn the whole pointer one full circle clockwise as seen from above (30 seconds), then tap “Set north by hand” with the case’s north mark facing north.</div></div>
+  <details class="acc" id="swAcc"><summary><span>Software</span><small id="swSum"></small></summary>
+    <div class="accb"><div class="small" id="swVer" style="margin:0 0 10px"></div>
+    <div class="row"><button class="sm" id="fwBtn">Check for updates</button><button class="sm" id="fwFile">Install from a file</button></div></div>
   </details>
-  <details class="acc"><summary><span>Help</span><small>Lights, install, trouble</small></summary>
+  <details class="acc"><summary><span>Help</span><small>Lights, stars, trouble</small></summary>
     <div class="accb helpb">
     <p><b>Put it on your phone’s home screen.</b> Open this page, then use your browser’s menu: “Add to Home Screen” (Android) or Share, then “Add to Home Screen” (iPhone). It opens like an app.</p>
     <p><b>Away from home?</b> The online app works anywhere. The sky, planets and satellites don’t need the pointer or even the internet. When the pointer is plugged in and on its Wi-Fi, the app can move it from anywhere.</p>
-    <p><b>Pointer not answering?</b> Make sure it’s plugged in and on its Wi-Fi. On its own page, your phone must be on the same Wi-Fi as the pointer and that the pointer has power from its USB-C cable (a computer’s USB port can be too weak). Then tap Try again.</p>
-    <p><b>Arm in the wrong spot?</b> Open “Line it up” and tap North mark. If it’s off, try the two Reverse switches, then use Trim for the last few degrees.</p>
-    <p><b>Compass wrong?</b> Close the case up, run the compass calibration, and keep metal and magnets away while you do.</p></div>
+    <p><b>What do the stars mean?</b> Stars across the app rate how good a look you’ll get: weather, darkness, how high it is, how bright it is, and the Moon’s glare.</p>
+    <p><b>Pointer not answering?</b> Make sure it’s plugged in and on its Wi-Fi, with power from its USB-C cable (a computer’s USB port can be too weak). On its own page, your phone must also be on the same Wi-Fi as the pointer. Then tap Try again.</p>
+    <p><b>Arm in the wrong spot?</b> Open “Fine-tune the arm” and tap North mark. If it’s off, try the two Reverse switches, then use Trim for the last few degrees.</p>
+    <p><b>Compass wrong?</b> Close the case up, recalibrate the compass under “Set north”, and keep metal and magnets away while you do.</p></div>
   </details>
 </section>
 
@@ -662,7 +705,7 @@ async function loadSats(force){
   const c=store.get('sp_sats');
   if(c&&Array.isArray(c.list)&&c.list.length){SAT.list=c.list;SAT.t=c.t}
   const age=Date.now()-SAT.t;if(!force&&SAT.list.length&&age<12*3600e3)return;
-  if(SAT.loading)return;SAT.loading=true;SAT.err='';if(TAB==='sky')renderSats(true);
+  if(SAT.loading)return;SAT.loading=true;SAT.err='';if(TAB==='night')renderSats(true);
   try{
     const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),9000),r=await fetch(SAT_URL,{signal:ctl.signal});clearTimeout(tm);
     if(!r.ok)throw 0;const j=await r.json();if(!Array.isArray(j)||!j.length)throw 0;
@@ -672,7 +715,7 @@ async function loadSats(force){
       L.push({id:String(o.NORAD_CAT_ID),name:o.OBJECT_NAME,e:{epoch:ep,n:+o.MEAN_MOTION,ecc:+o.ECCENTRICITY,inc:+o.INCLINATION,raan:+o.RA_OF_ASC_NODE,argp:+o.ARG_OF_PERICENTER,ma:+o.MEAN_ANOMALY}})}
     if(L.length){SAT.list=L;SAT.t=Date.now();store.set('sp_sats',{list:L,t:SAT.t})}
   }catch(e){SAT.err=SAT.list.length?'Couldn’t refresh the list. Showing the one saved on your phone.':'Couldn’t reach the satellite list. It needs the internet. Tap Load when your phone is online; it’s saved for later.'}
-  SAT.loading=false;SATV.k=0;if(TAB==='sky')renderSats(true);
+  SAT.loading=false;SATV.k=0;if(TAB==='night')renderSats(true);
 }
 function satRows(){
   const t=simNow(),k=Math.floor(t/4000);if(SATV.k===k&&SATV.lat===S.lat)return SATV.rows;
@@ -695,7 +738,7 @@ function renderSats(){
 }
 function initSats(){$('#sats').addEventListener('click',e=>{
   if(e.target.closest('#satRefresh')){loadSats(true);return}
-  const b=e.target.closest('[data-sat]');if(!b)return;const g=satTarget(b.dataset.sat);if(g){setTarget(g,true);renderQuick();renderSats();$('#tgt').scrollIntoView({behavior:'smooth',block:'start'});toast('Following '+g.name)}
+  const b=e.target.closest('[data-sat]');if(!b)return;const g=satTarget(b.dataset.sat);if(g){setTarget(g,true);renderQuick();renderSats();showTab('sky');toast('Following '+g.name)}
 });}
 /* Sky Pointer page. Device API (served by the ESP32):
    GET  /api/state     -> {pan,tilt,az,alt,target,mode}
@@ -822,18 +865,17 @@ function applyTheme(){
   $('#nvBtn').setAttribute('aria-pressed',RED?'true':'false');
   if(was!==RED||!PAL.ink){PAL={ink:css('--ink'),ink2:css('--ink2'),ink3:css('--ink3'),line:css('--line'),line2:css('--line2'),red:css('--red'),north:css('--north'),good:css('--good'),sky:css('--sky'),s1:css('--s1'),s2:css('--s2')};dirty=true;wxDirty=true}
 }
-$('#nvBtn').onclick=()=>{S.red=RED?'off':'on';$('#redMode').value=S.red;save();applyTheme();refresh(true);toast(RED?'Night vision on':'Night vision off')};
+$('#nvBtn').onclick=()=>{S.red=RED?'off':'on';$('#redMode').value=['off','auto','on'].includes(S.red)?S.red:'off';save();applyTheme();refresh(true);toast(RED?'Night vision on':'Night vision off')};
 
 /* ---------- tabs ---------- */
 const ICON={
   sky:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5l1.2 3.3 3.3 1.2-3.3 1.2L12 16.5l-1.2-3.3L7.5 12l3.3-1.2z"/>',
-  iss:'<rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M2 8h5v8H2zM17 8h5v8h-5zM7 12h2.5M14.5 12H17M12 4v5.5M12 14.5V20"/>',
-  planets:'<circle cx="12" cy="12" r="5"/><ellipse cx="12" cy="12" rx="10.5" ry="3.6" transform="rotate(-22 12 12)"/>',
+  night:'<rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M2 8h5v8H2zM17 8h5v8h-5zM7 12h2.5M14.5 12H17M12 4v5.5M12 14.5V20"/>',
   ptr:'<path d="M4 21h16M12 21v-5"/><circle cx="12" cy="14" r="2"/><path d="M13.4 12.6 19 5"/>',
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>'};
-const TABS=[['sky','Sky'],['iss','Station'],['planets','Planets'],['ptr','Pointer'],['set','Setup']];
+const TABS=[['sky','Sky'],['night','Tonight'],['ptr','Pointer'],['set','Setup']];
 $('#tabs').innerHTML=TABS.map(t=>`<button data-t="${t[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">${ICON[t[0]]}</svg>${t[1]}</button>`).join('');
-function showTab(id){TAB=id;$$('.tab').forEach(e=>e.classList.toggle('on',e.id==='t-'+id));$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));window.scrollTo(0,0);sizeAll();refresh(true)}
+function showTab(id){if(id==='set'&&!showTab.seen){showTab.seen=1;$('#locAcc').open=/^Demo/.test(S.place||'')}TAB=id;$$('.tab').forEach(e=>e.classList.toggle('on',e.id==='t-'+id));$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));window.scrollTo(0,0);sizeAll();refresh(true)}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.t)};
 
 /* ---------- targets ---------- */
@@ -845,6 +887,7 @@ let PLACES=[{id:'millie',name:'Millie',lat:HOME.lat,lon:HOME.lon}],PHOTO={};
 const cleanName=s=>String(s||'').replace(/[|"\\<>&]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
 const placeById=id=>PLACES.find(p=>p.id===id);
 function photoTag(tg){const id=tg.kind==='home'?'millie':tg.id,u=PHOTO[id]||(id==='millie'?BABY_SRC:'');return u?`<img class="baby" alt="${tg.name}" src="${u}">`:''}
+function photoUrl(tg){const id=tg.kind==='home'?'millie':tg.id;return PHOTO[id]||(id==='millie'?BABY_SRC:'')}
 function aimAt(lat,lon){
   const p1=S.lat*D2R,p2=lat*D2R,dl=(lon-S.lon)*D2R;
   const az=norm(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))*R2D);
@@ -900,10 +943,14 @@ function tgtRateHTML(){
   return `<div class="rate">${now?starsHTML(now,'Now'):''}${later?`<div>${starsHTML(b.r,'Best at '+fmtT(b.t))}</div>`:''}</div>`;
 }
 function renderTarget(){
-  const r=resolve(TG,simNow()),up=r.alt>=0;
-  $('#tgt').innerHTML=`${TG.kind==='home'||TG.kind==='place'?photoTag(TG):''}<div class="eyebrow">Pointing at</div><div class="big">${TG.name}</div><div class="small">${TG.sub||''}</div>
-  <div class="look">${compassSVG(r.az,up)}<div>${up?`<b>Look ${dir8(r.az)}</b><span>${Math.round(r.alt)}° above the horizon</span>`:`<b>Below the horizon</b><span>Toward the ${dir8(r.az).toLowerCase()}</span>`}</div></div>
-  ${tgtRateHTML()}<div id="tstat">${statusPill()}</div>${TG.kind==='home'||TG.kind==='place'?`<p class="about">${placeNote(TG)}</p>`:''}${about(TG)?`<p class="about">${about(TG)}</p>`:''}`;
+  const r=resolve(TG,simNow()),up=r.alt>=0,pl=TG.kind==='home'||TG.kind==='place';
+  const ph=pl?photoUrl(TG):'';
+  const h1=`${ph?`<img class="tph" src="${ph}" alt="">`:compassSVG(r.az,up)}<div class="grow"><div class="eyebrow">Pointing at</div><div class="tn">${TG.name}</div>
+  <div class="tl">${up?`Look <b>${dir8(r.az).toLowerCase()}</b>, ${Math.round(r.alt)}° up`:`Below the horizon, toward the ${dir8(r.az).toLowerCase()}`}</div><div id="tstat">${statusPill()}</div></div>`;
+  const e1=$('#tgt');if(e1.dataset.h!==h1){e1.dataset.h=h1;e1.innerHTML=h1}
+  const rt=tgtRateHTML(),pn=pl?placeNote(TG):'',ab=about(TG),e2=$('#tgtAbout');
+  const h2=`<h2>About ${TG.name.replace(' (Seven Sisters)','')}</h2>${TG.sub?`<div class="small">${TG.sub}</div>`:''}${rt}${pn?`<p class="about">${pn}</p>`:''}${ab?`<p class="about">${ab}</p>`:''}`;
+  e2.hidden=!(rt||pn||ab);if(e2.dataset.h!==h2){e2.dataset.h=h2;e2.innerHTML=h2}
 }
 
 
@@ -1052,7 +1099,7 @@ function renderMission(){
   let streak=0;for(let d=new Date(mc.tEval);done[dayKey(d)];d=new Date(d.getTime()-864e5))streak++;
   const ip=getPasses().find(p=>p.visible&&p.start>simNow()&&p.start<mc.tEval+9*3600000);
   const nm=mc.pick.g.name;
-  $('#mission').innerHTML=`<div class="mtop"><div class="grow"><h2>Tonight’s mission</h2><div class="big">Find ${/^(Moon|Big Dipper|Little Dipper|Summer Triangle|Andromeda|Orion Nebula|Pleiades|Beehive|Hercules|Ring|Dumbbell)/.test(nm)?'the ':''}${nm}</div></div><span class="tag ${isDone?'ok':''}">${isDone?'✓ Found':mc.pick.m.tool}</span></div>
+  $('#mission').innerHTML=`<div class="mtop"><h2 class="grow">Tonight’s mission</h2><span class="tag ${isDone?'ok':''}">${isDone?'✓ Found':mc.pick.m.tool}</span></div><div class="big">Find ${/^(Moon|Big Dipper|Little Dipper|Summer Triangle|Andromeda|Orion Nebula|Pleiades|Beehive|Hercules|Ring|Dumbbell)/.test(nm)?'the ':''}${nm}</div>
   ${(()=>{const r=rTarget(mc.pick.g,mc.tEval);return r?`<div class="rate">${starsHTML(r,'At '+fmtT(mc.tEval))}</div>`:''})()}<p style="margin:10px 0 0">${mc.pick.m.hint}</p><p class="fact">${mc.pick.m.fact}</p>
   ${ip?`<p class="tag red" style="margin:12px 0 0;white-space:normal;font-size:15px">Bonus: the space station passes over at ${fmtT(ip.start)}</p>`:''}
   <div class="row" style="margin-top:14px"><button class="pri grow" id="mPoint">Point at it</button><button class="grow" id="mDone">${isDone?'Undo':'I found it'}</button></div>
@@ -1060,7 +1107,7 @@ function renderMission(){
 }
 $('#mission').addEventListener('click',e=>{
   const mc=missionPick();
-  if(e.target.closest('#mPoint')){setTarget(mc.pick.g);renderQuick();$('#tgt').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(e.target.closest('#mPoint')){setTarget(mc.pick.g);renderQuick();showTab('sky')}
   if(e.target.closest('#mDone')){const d=store.get('spm')||{};if(d[mc.key])delete d[mc.key];else{d[mc.key]=1;toast('Nice find! Mission complete.')}store.set('spm',d);renderMission()}
 });
 
@@ -1101,7 +1148,7 @@ function renderWx(){
   const nOv=clamp(Math.round(avg/20),1,5);
   el.innerHTML=`<h2>Tonight’s sky</h2><div class="big">${HEAD(avg)}</div><div class="rate">${starsHTML({n:nOv,why:avg>=90?'Excellent':ph.illum>0.6&&mUp?'bright Moon':'clouds'},'Tonight overall')}</div><div class="small">Best viewing around <b style="color:var(--ink)">${fmtT(tn[bi].t)}</b></div>
   <div class="bars" role="img" aria-label="Clear sky by hour tonight">${tn.map((h,i)=>`<div><i style="height:${Math.max(6,sc[i]*.7)}px;background:${i===bi?PAL.red:hexA(PAL.ink,.25+sc[i]/150)}"></i><span>${i%2?'':fmtH(h.t)}</span></div>`).join('')}</div>
-  <div class="small">Taller bars mean clearer sky. Stars across the app rate how good a look you’ll get: weather, darkness, how high it is, how bright it is, and the Moon’s glare.</div>
+  <div class="small">Taller bars mean clearer sky.</div>
   <div class="stats"><div><small>Clouds now</small><b>${cur.cc}%</b></div><div><small>Dew on the lens</small><b>${dew}</b></div><div><small>Wind</small><b>${Math.round(cur.wind)} mph</b></div><div><small>Moon</small><b>${Math.round(ph.illum*100)}% full</b></div></div>
   <p class="fact">${moonNote}</p>
   <div class="small" style="margin-top:10px;font-size:14px;color:var(--ink3)">${WX.live?'Forecast from Open-Meteo, updated '+fmtT(WX.at):'Sample forecast. The real forecast loads on the pointer’s own page.'}</div>`;
@@ -1117,7 +1164,7 @@ function sizeAll(){
   for(const el of [cv,$('#map'),$('#arm')]){const w=el.clientWidth,h=el.clientHeight;if(w){el.width=Math.round(w*dpr);el.height=Math.round(h*dpr)}}
   base.width=cv.width;base.height=cv.height;W=cv.clientWidth;H=cv.clientHeight;R0=W/2-32;dirty=true;
 }
-addEventListener('resize',()=>{sizeAll();if(TAB==='iss')drawMap()});
+addEventListener('resize',()=>{sizeAll();if(TAB==='night')drawMap()});
 function proj(az,alt){const r=(90-alt)/90,a=az*D2R;return [W/2+V.px+V.z*R0*(-r*Math.sin(a)),H/2+V.py+V.z*R0*(-r*Math.cos(a))]}
 function starCol(bv){return RED?'#ff7a6a':bv<0?'#c6d8ff':bv<0.3?'#e2ebff':bv<0.6?'#fff8ee':bv<1?'#ffe8c2':'#ffcfa0'}
 const FAMOUS_CON=new Set(['UMa','UMi','Ori','Cas','Cyg','Lyr','Aql','Sco','Leo','Tau','Gem','CMa','Cru','Peg']);
@@ -1280,7 +1327,8 @@ function renderPasses(){
   <div class="row" style="margin-top:10px"><button class="sm grow" data-pv="${p.start}">Preview</button><button class="sm grow" data-ics="${p.start}">Add to calendar</button></div></div>`).join('')||'<div class="card small">No more passes to show.</div>';
 }
 $('#allPass').onchange=renderPasses;
-$('#t-iss').addEventListener('click',e=>{
+$('#issMore').addEventListener('toggle',()=>{if($('#issMore').open){sizeAll();drawMap()}});
+$('#t-night').addEventListener('click',e=>{
   const pv=e.target.closest('[data-pv]'),ic=e.target.closest('[data-ics]');
   if(pv){setTarget(mk('iss'),true);showTab('sky');setOff(Math.round((+pv.dataset.pv-60000-Date.now())/60000));toast('Showing one minute before it rises')}
   if(ic){const p=getPasses().find(x=>x.start===+ic.dataset.ics);if(p)ics(p)}
@@ -1319,11 +1367,12 @@ function renderPlanets(){
   if(!PLC||PLC.k!==key){PLC={k:key,ev:{}};for(const id of PLIDS)PLC.ev[id]=findCross(tt=>bodyHz(id,tt,S.lat,S.lon).alt,t,26,360000,-0.6)}
   $('#planets').innerHTML=PLIDS.map(id=>{
     const h=bodyHz(id,t,S.lat,S.lon),e=PLC.ev[id],up=h.alt>0;
-    const line=up?`Up now · ${Math.round(h.alt)}° high in the ${dir8(h.az).toLowerCase()}`:e.rise?'Rises '+fmtDT(e.rise):'Not up in the next day';
-    let extra='';if(id==='moon'){const ph=moonPhase(t);extra=`<b>Phase</b><span>${Math.round(ph.illum*100)}% full, ${ph.waxing?'growing':'shrinking'}</span>`}
-    return `<div class="card"><div class="pl"><canvas id="pc-${id}" width="112" height="112"></canvas><div class="grow"><div class="big" style="font-size:20px">${PL[id].n}</div><div class="small" style="color:${up?'var(--good)':'var(--ink2)'}">${line}</div>${(()=>{const b=bestTonight(mk(id));return b?`<div class="rate">${starsHTML(b.r,b.t-simNow()<30*60000?'Best right now':'Best at '+fmtT(b.t))}</div>`:'<div class="rate"><span class="rwhy">Not up tonight</span></div>'})()}</div></div>
-    <div class="kv" style="margin-top:12px">${extra}<b>Highest</b><span>${Math.round(e.max)}° around ${fmtDT(e.maxT)}</span>${up&&e.set?`<b>Sets</b><span>${fmtDT(e.set)}</span>`:''}</div>
-    <button class="${up?'pri':''}" data-pt="${id}" style="width:100%;margin-top:12px">Point at ${id==='moon'?'the Moon':PL[id].n}</button></div>`;
+    const line=up?`Up now · ${Math.round(h.alt)}° high, ${dir8(h.az).toLowerCase()}`:e.rise?'Rises '+fmtDT(e.rise):'Not up in the next day';
+    const ph=id==='moon'?moonPhase(t):null;
+    const more=[ph?`${Math.round(ph.illum*100)}% full, ${ph.waxing?'growing':'shrinking'}`:'',`Highest ${Math.round(e.max)}° ${fmtDT(e.maxT)}`,up&&e.set?'Sets '+fmtDT(e.set):''].filter(Boolean).join(' · ');
+    const b=bestTonight(mk(id));
+    return `<div class="plr"><canvas id="pc-${id}" width="112" height="112"></canvas><div class="grow"><div class="nmr"><span class="nm">${PL[id].n}</span><button class="sm${up?' pri':''}" data-pt="${id}" aria-label="Point at ${id==='moon'?'the Moon':PL[id].n}">Point</button></div>
+    <div class="ln${up?' up':''}">${line}</div>${b?`<div class="rate">${starsHTML(b.r,b.t-simNow()<30*60000?'Best right now':'Best at '+fmtT(b.t))}</div>`:''}<div class="ex">${more}</div></div></div>`;
   }).join('');
   for(const id of PLIDS){
     const c=$('#pc-'+id).getContext('2d');c.setTransform(2,0,0,2,0,0);const col=RED?'#ff8a7a':PL[id].c;
@@ -1425,7 +1474,9 @@ function renderPointer(){
   const lc=drawArm();if(!lc)return;drawRing(lc);
   if(performance.now()-lastPtrKv<300)return;lastPtrKv=performance.now();
   const a=anglesFor(SV.pan,SV.tilt),mv=slewing();
-  $('#ptrKv').innerHTML=`<b>Aimed at</b><span>${lc.ef.tg.name}${lc.ef.takeover?' (pass in progress)':''}</span><b>Arm</b><span>${Math.round(a.alt)}° up, ${dir8(a.az)}</span><b>Status</b><span style="color:${mv?'var(--ink)':'var(--good)'}">${mv?'Moving…':'Locked on'}</span><b>Next alert</b><span>${lc.mins<1e8?'in '+rel(lc.mins*60000):'None soon'}</span>${DEV&&DRIFT!==undefined?`<b>Compass</b><span>${S.useCompass===false?'Off (fixed mount)':DRIFT===null?'Not set up':(DRIFT>0?'+':'')+Math.round(DRIFT)+'° since north was saved'}</span>`:''}${PWR?`<b>Power</b><span style="color:${PWR.rst==='brownout'?'var(--warn,#ffb020)':'var(--good)'}">${PWR.rst==='brownout'?'Dipped and restarted. Use a short, thick cord and a 2 A charger':'Steady'}${PWR.dips?' · '+PWR.dips+' dip'+(PWR.dips===1?'':'s')+' so far':''}</span><b>Wi-Fi</b><span style="color:${PWR.rssi>-72?'var(--good)':'var(--warn,#ffb020)'}">${PWR.rssi>-60?'Strong':PWR.rssi>-72?'Good':'Weak here. Move closer to the router'}</span><b>Running</b><span>${PWR.up<3600?Math.max(1,Math.round(PWR.up/60))+' min':(PWR.up/3600).toFixed(PWR.up<36000?1:0)+' h'} since power-up</span>`:''}${DEV&&PTRVER?`<b>Software</b><span>Version ${PTRVER}${MEM?' · '+MEM+' KB memory free':''}</span>`:''}${BTN?`<b>Button</b><span style="color:${BTN.down?'var(--good)':'inherit'}">${BTN.down?'Pressed now':'Up'} · ${BTN.n} press${BTN.n===1?'':'es'}</span>`:''}`;
+  $('#ptrKv').innerHTML=`<b>Aimed at</b><span>${lc.ef.tg.name}${lc.ef.takeover?' (pass in progress)':''}</span><b>Arm</b><span>${Math.round(a.alt)}° up, ${dir8(a.az)}</span><b>Status</b><span style="color:${mv?'var(--ink)':'var(--good)'}">${mv?'Moving…':'Locked on'}</span><b>Next alert</b><span>${lc.mins<1e8?'in '+rel(lc.mins*60000):'None soon'}</span>`;
+  $('#ptrKv2').innerHTML=`${DEV&&DRIFT!==undefined?`<b>Compass</b><span>${S.useCompass===false?'Off (fixed mount)':DRIFT===null?'Not set up':(DRIFT>0?'+':'')+Math.round(DRIFT)+'° since north was saved'}</span>`:''}${PWR?`<b>Power</b><span style="color:${PWR.rst==='brownout'?'var(--warn,#ffb020)':'var(--good)'}">${PWR.rst==='brownout'?'Dipped and restarted. Use a short, thick cord and a 2 A charger':'Steady'}${PWR.dips?' · '+PWR.dips+' dip'+(PWR.dips===1?'':'s')+' so far':''}</span><b>Wi-Fi</b><span style="color:${PWR.rssi>-72?'var(--good)':'var(--warn,#ffb020)'}">${PWR.rssi>-60?'Strong':PWR.rssi>-72?'Good':'Weak here. Move closer to the router'}</span><b>Running</b><span>${PWR.up<3600?Math.max(1,Math.round(PWR.up/60))+' min':(PWR.up/3600).toFixed(PWR.up<36000?1:0)+' h'} since power-up</span>`:''}${DEV&&PTRVER?`<b>Software</b><span>Version ${PTRVER}${MEM?' · '+MEM+' KB memory free':''}</span>`:''}${BTN?`<b>Button</b><span style="color:${BTN.down?'var(--good)':'inherit'}">${BTN.down?'Pressed now':'Up'} · ${BTN.n} press${BTN.n===1?'':'es'}</span>`:''}`||'<span class="small" style="grid-column:1/-1">Connect to the pointer to see its power, Wi-Fi and compass.</span>';
+  $('#hlSum').textContent=healthSum();
   $('#ptrNote').textContent=DEV?'Connected to your pointer.':'Demo: this pointer is simulated. It follows the sky and the time slider.';
 }
 function renderPtrHero(){
@@ -1505,14 +1556,21 @@ for(const k of ['panTrim','tiltTrim','tiltLevel'])$('#'+k).oninput=e=>{S[k]=+e.t
 
 /* ---------- settings ---------- */
 function initSettings(){
-  $('#lead').value=S.lead;$('#alertOn').checked=S.alert;$('#bd').value=S.bd;$('#bn').value=S.bn;$('#redMode').value=S.red;
+  $('#lead').value=S.lead;$('#alertOn').checked=S.alert;$('#bd').value=S.bd;$('#bn').value=S.bn;$('#redMode').value=['off','auto','on'].includes(S.red)?S.red:'off';
   $('#cycle').innerHTML=PLIDS.map(id=>`<label class="cb"><span class="grow">${PL[id].n}</span><input type="checkbox" data-c="${id}" ${S.cycle[id]?'checked':''}></label>`).join('');
   syncLoc();vals();luVals();
 }
+function healthSum(){if(!DEV)return 'Needs the pointer';if(!PWR)return 'Checking…';if(PWR.rst==='brownout')return 'Power dipped';if(PWR.rssi<=-72)return 'Weak Wi-Fi';return 'All good'}
+function swShow(){
+  const s=$('#swSum'),v=$('#swVer');if(!s)return;
+  s.textContent=DEV?(PTRVER?'Version '+PTRVER:'Connected'):'Needs the pointer';
+  v.textContent=DEV?(PTRVER?'The pointer has version '+PTRVER+(MEM?' · '+MEM+' KB memory free':'')+'.':'Connected to the pointer.'):'Connect to the pointer to check its software.';
+}
+$('#swAcc').addEventListener('toggle',swShow);
 function vals(){$('#leadV').textContent=S.lead+' min before';$('#bdV').textContent=S.bd+'%';$('#bnV').textContent=S.bn+'%';sums()}
 function sums(){
-  $('#locSum').textContent=S.place||'';$('#alSum').textContent=S.alert?'On, '+S.lead+' min ahead':'Off';$('#lrSum').textContent='Day '+S.bd+'% · Night '+S.bn+'%';
-  $('#nvSum').textContent=({off:'Off',auto:'Automatic',on:'Always on'})[S.red]||'Off';$('#plSum').textContent=PLACES.length+' place'+(PLACES.length===1?'':'s');$('#toolSum').textContent=DEV?'Connected':'Needs the pointer';
+  $('#locSum').textContent=S.place||'';$('#alSum').textContent=(S.alert?'Alert '+S.lead+' min ahead':'Alert off')+' · Day '+S.bd+'% · Night '+S.bn+'%';
+  $('#nvSum').textContent=({off:'Off',auto:'Automatic',on:'Always on'})[S.red]||'Off';$('#plSum').textContent=PLACES.length+' place'+(PLACES.length===1?'':'s');swShow();
 }
 const LEG=[['#ff4a44','Red: the case’s north mark'],['#ffb020','Amber: where the arm points'],['#ff7a2a','Orange: the arm points at north'],['#cfe3ff','Dim white: the ring’s background glow'],['#ffb020','Pulsing amber: a visible space station pass is coming']];
 $('#legend').innerHTML=LEG.map(l=>`<div><i style="background:${l[0]};color:${l[0]}"></i>${l[1]}</div>`).join('');
@@ -1530,7 +1588,7 @@ $('#placeGo').onclick=async()=>{
     if(/^\d{5}$/.test(q)){const r=await fetch('https://api.zippopotam.us/us/'+q);if(r.ok){const j=await r.json(),p=j.places[0];res={lat:+p.latitude,lon:+p.longitude,name:p['place name']+', '+p['state abbreviation']+' '+q}}}
     else{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(q)),j=await r.json();if(j.results&&j.results[0]){const p=j.results[0];res={lat:p.latitude,lon:p.longitude,name:[p.name,p.admin1].filter(Boolean).join(', ')}}}
     if(res){setLoc(res.lat,res.lon,res.name);$('#locMsg').textContent='All set: '+res.name+'.'}else $('#locMsg').textContent='Couldn’t find that. Check the ZIP code and try again.';
-  }catch(e){$('#locMsg').textContent='Couldn’t reach the lookup service, which needs the internet. Use “Other ways to set it” instead.'}
+  }catch(e){$('#locMsg').textContent='Couldn’t reach the lookup service, which needs the internet. Use “Type exact coordinates” instead.'}
 };
 $('#llGo').onclick=()=>{const a=parseFloat($('#lat').value),o=parseFloat($('#lon').value);if(isFinite(a)&&isFinite(o)&&Math.abs(a)<=90&&Math.abs(o)<=180){setLoc(a,o,'Custom location');$('#locMsg').textContent='Location set.'}else $('#locMsg').textContent='Latitude goes from −90 to 90 and longitude from −180 to 180.'};
 $('#gps').onclick=()=>{
@@ -1589,7 +1647,7 @@ let missed=0,DRIFT,PWR=null,pwrTold=false;
 async function pollState(){
   if(HOSTED&&document.hidden)return;
   try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),2500),r=await pfetch('/api/state',{signal:ctl.signal});clearTimeout(tm);const j=await r.json();
-    if(isFinite(j.pan)){SV.pan=j.pan;SV.tilt=j.tilt}if(j.ver)PTRVER=j.ver;if('mem' in j)MEM=j.mem;if(j.clk===false&&Date.now()>1.7e12&&performance.now()-(window._clkSent||-1e9)>10000){window._clkSent=performance.now();api('/api/time',{ms:Date.now()})}if('ota' in j){PTROTA=j.ota;PTROTAERR=j.otaErr||''}if('btn' in j)BTN={down:j.btn,n:j.presses};DRIFT=('drift' in j)?j.drift:undefined;if('rst' in j){PWR={rst:j.rst,dips:j.dips,up:j.up,rssi:j.rssi};if(j.rst==='brownout'&&!pwrTold){pwrTold=true;toast('The pointer restarted because its power dipped. Try a shorter, thicker cord or a 2 A charger.')}}
+    if('mem' in j)MEM=j.mem;if(isFinite(j.pan)){SV.pan=j.pan;SV.tilt=j.tilt}if(j.ver&&j.ver!==PTRVER){PTRVER=j.ver;swShow()}if(j.clk===false&&Date.now()>1.7e12&&performance.now()-(window._clkSent||-1e9)>10000){window._clkSent=performance.now();api('/api/time',{ms:Date.now()})}if('ota' in j){PTROTA=j.ota;PTROTAERR=j.otaErr||''}if('btn' in j)BTN={down:j.btn,n:j.presses};DRIFT=('drift' in j)?j.drift:undefined;if('rst' in j){PWR={rst:j.rst,dips:j.dips,up:j.up,rssi:j.rssi};if(j.rst==='brownout'&&!pwrTold){pwrTold=true;toast('The pointer restarted because its power dipped. Try a shorter, thicker cord or a 2 A charger.')}}
     if(missed>=4){toast('Pointer is back');initSettings();rlStatus()}missed=0;$('#offline').hidden=true;const l=$('#link');l.textContent='Pointer connected';l.className='on'}
   catch(e){missed++;if(missed>=4){$('#offline').hidden=false;$('#offTx').textContent=HOSTED?'The pointer isn’t answering. Check that it’s plugged in and on Wi-Fi. The sky, planets and satellites still work.':'The pointer isn’t answering. Check that it has power and that your phone is on its Wi-Fi.';if(missed===4)rlStatus();const l=$('#link');l.textContent='Pointer not answering';l.className='bad'}}
 }
@@ -1600,7 +1658,7 @@ async function probe1(){
   if(HOSTED){if(!RK){const l=$('#link');l.textContent='No pointer linked';rlStatus();return}
     if(!RL.started){await RL.start(RK);setTimeout(probe,1500);return}}
   try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),HOSTED?7000:5000),r=await pfetch('/api/state',{signal:ctl.signal});clearTimeout(tm);
-    if(r.ok&&(r.headers.get('content-type')||'').includes('json')){DEV=true;$('#link').textContent='Pointer connected';$('#link').classList.add('on');$('#toolSum').textContent='Connected';
+    if(r.ok&&(r.headers.get('content-type')||'').includes('json')){DEV=true;$('#link').textContent='Pointer connected';$('#link').classList.add('on');swShow();
       try{const q=await (await pfetch('/api/iss')).json();if(q&&q.ok){ISSEL=q;cacheBust()}}catch(e){}
       try{const s=await (await pfetch('/api/settings')).json();Object.assign(S,s);initSettings()}catch(e){}
       loadPlaces();rlStatus();
@@ -1722,9 +1780,8 @@ loadPlaces();
 let slow=0;
 function refresh(force){
   applyTheme();simLabel();
-  if(TAB==='sky'){renderTarget();dirty=true;if(force||slow%10===0){renderQuick();renderMission()}if(force||slow%4===0)renderSats();if(wxDirty||force){renderWx();wxDirty=false}}
-  if(TAB==='iss'){if(force||slow%5===0)renderIss();else drawMap()}
-  if(TAB==='planets'&&(force||slow%30===0))renderPlanets();
+  if(TAB==='sky'){renderTarget();dirty=true;if(force||slow%10===0)renderQuick()}
+  if(TAB==='night'){if(force||slow%5===0)renderIss();else drawMap();if(force||slow%10===0)renderMission();if(force||slow%4===0)renderSats();if(wxDirty||force){renderWx();wxDirty=false}if(force||slow%30===0)renderPlanets()}
   if(TAB==='ptr'){renderPtrHero();syncSliders();if(force&&!tourT&&!$('#howTxt').textContent)$('#howTxt').textContent=HOW_DEFAULT}
   if(TG.kind==='sat'&&DEV&&performance.now()-satLastSend>2000){satLastSend=performance.now();const t0=simNow(),r=resolve(TG,t0),r2=resolve(TG,t0+1000);
     /* send where it is AND how fast it moves, so the pointer glides along between updates instead of hopping */
@@ -1742,7 +1799,7 @@ function frame(now){
 setInterval(()=>refresh(),1000);
 initSettings();sizeAll();applyTheme();setZoom(1);showTab('sky');probe();rlStatus();initSats();loadSats();loadIss();
 if(HOSTED&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&HOSTED&&RK&&!DEV)probe()});loadWx().then(()=>{wxDirty=true;if(TAB==='sky')renderWx()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&HOSTED&&RK&&!DEV)probe()});loadWx().then(()=>{wxDirty=true;if(TAB==='night')renderWx()});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{dirty=true});
 requestAnimationFrame(frame);
 </script>
