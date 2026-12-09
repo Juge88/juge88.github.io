@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.6';
+const APP_VERSION = '2.1.7';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -1446,9 +1446,10 @@ async function cameraFor(p, kind = p.status === 'building' ? 'build' : 'photos')
   const ov = document.createElement('div'); ov.className = 'cam';
   ov.innerHTML = `<video playsinline muted autoplay></video><div class="cam-flash"></div>
     <div class="cam-top"><button class="cam-ic" id="cmX" aria-label="Close">${ICON.close}</button><div class="cam-t"><b>No. ${pad(p.no)}</b><span>${esc(typeName(p))}</span></div><button class="cam-ic" id="cmL" aria-label="Flashlight" hidden>${ICON.bolt}</button></div>
-    <div class="cam-msg" id="cmMsg" hidden></div>
+    <div class="cam-msg" id="cmMsg" hidden></div><div class="cam-zl" id="cmZL" hidden></div>
     <div class="cam-tags" id="cmTags" hidden></div>
     <div class="cam-bot">
+      <div class="cam-zoom" id="cmZoom" hidden></div>
       <div class="cam-seg" id="cmSeg"><button data-k="build">Progress</button><button data-k="photos">Finished</button></div>
       <div class="cam-row"><button class="cam-thumb" id="cmLast" aria-label="Last photo"></button><button class="cam-shut" id="cmShot" aria-label="Take photo"><i></i></button><button class="cam-done" id="cmDone">Done</button></div>
     </div>`;
@@ -1468,23 +1469,85 @@ async function cameraFor(p, kind = p.status === 'building' ? 'build' : 'photos')
     el.innerHTML = CAM_TAGS.map(t => `<button class="${b.caption === t ? 'on' : ''}" data-t="${t}">${t}</button>`).join('');
     $$('button', el).forEach(x => x.onclick = () => { b.caption = b.caption === x.dataset.t ? '' : x.dataset.t; save(); tags(); haptic(6); });
   };
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+  // Zoom: the phone's real zoom when it has one (sharp), otherwise a crop of the picture.
+  // Wide: a 0.5x when the phone's zoom goes below 1, or the phone's other back lens.
+  let zoom = 1, zmin = 1, zmax = 1, hw = false, lenses = [], lens = 0, wideLens = -1;
+  const applyZoom = z => {
+    zoom = Math.max(zmin, Math.min(zmax, z));
+    if (hw) { if (!applyZoom.p) { applyZoom.p = true; requestAnimationFrame(() => { applyZoom.p = false; track && track.applyConstraints({ advanced: [{ zoom }] }).catch(() => {}); }); } video.style.transform = ''; }
+    else video.style.transform = zoom > 1 ? `scale(${zoom})` : '';
+    zoomRow();
+  };
+  const zl = (z, show) => { const e = $('#cmZL', ov); e.textContent = (Math.round(z * 10) / 10) + '×'; e.hidden = !show; };
+  const zoomRow = () => {
+    const el = $('#cmZoom', ov), opts = [];
+    if (zmin < 1) opts.push({ z: zmin, t: '0.5' });
+    else if (wideLens >= 0) opts.push({ wide: true, t: '0.5' });
+    opts.push({ z: 1, t: '1×' });
+    for (const z of [2, 3, 5]) if (zmax >= z) opts.push({ z, t: z + '×' });
+    el.hidden = opts.length < 2;
+    const onWide = wideLens >= 0 && lens === wideLens;
+    el.innerHTML = opts.map((o, i) => {
+      const on = o.wide ? onWide : !onWide && (o.z === 1 ? zoom >= 1 && zoom < 1.5 : o.z < 1 ? zoom < 1 : Math.abs(zoom - o.z) < (o.z >= 5 ? 1 : .5));
+      return `<button class="${on ? 'on' : ''}" data-i="${i}">${on && !o.wide && Math.abs(zoom - o.z) > .05 && zoom >= 1 ? (Math.round(zoom * 10) / 10) + '×' : o.t}</button>`;
+    }).join('');
+    $$('button', el).forEach(btn => btn.onclick = async () => {
+      const o = opts[+btn.dataset.i]; haptic(6);
+      if (o.wide) { if (lens !== wideLens) await start(wideLens); return; }
+      if (wideLens >= 0 && lens === wideLens) await start(0);
+      applyZoom(o.z);
+    });
+  };
+  async function start(i) {
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    const want = lenses[i] ? { deviceId: { exact: lenses[i].deviceId } } : { facingMode: { ideal: 'environment' } };
+    stream = await navigator.mediaDevices.getUserMedia({ video: { ...want, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+    lens = i || 0;
     video.srcObject = stream; await video.play().catch(() => {});
     track = stream.getVideoTracks()[0];
     const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if (caps.torch) { const l = $('#cmL', ov); l.hidden = false; l.onclick = async () => { torch = !torch; try { await track.applyConstraints({ advanced: [{ torch }] }); } catch (e) {} l.classList.toggle('on', torch); }; }
+    const l = $('#cmL', ov); l.hidden = !caps.torch; torch = false; l.classList.remove('on');
+    if (caps.torch) l.onclick = async () => { torch = !torch; try { await track.applyConstraints({ advanced: [{ torch }] }); } catch (e) {} l.classList.toggle('on', torch); };
     if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    hw = !!(caps.zoom && caps.zoom.max > caps.zoom.min);
+    if (hw) { zmin = caps.zoom.min; zmax = Math.min(caps.zoom.max, 10); } else { zmin = 1; zmax = 4; }
+    video.style.transform = ''; zoom = 1;
+    if (hw) { const s0 = track.getSettings ? track.getSettings() : {}; zoom = s0.zoom || 1; if (zoom !== 1 && zmin <= 1) applyZoom(1); }
+    zoomRow();
+  }
+  try {
+    await start(0);
+    // The phone's other back lenses (often the wide one). Labels only show up once the camera is allowed.
+    try {
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && /back|rear|environment/i.test(d.label));
+      const cur = track.getSettings ? track.getSettings().deviceId : '';
+      if (all.length > 1 && zmin >= 1) {
+        lenses = [all.find(d => d.deviceId === cur) || all[0], ...all.filter(d => d.deviceId !== cur)];
+        const w = lenses.findIndex((d, i) => i > 0 && /wide|ultra/i.test(d.label));
+        wideLens = w > 0 ? w : 1;
+        zoomRow();
+      }
+    } catch (e) {}
   } catch (e) {
     msg('Bench needs the camera. Allow it when the phone asks, or turn it on in Settings › Apps › Bench › Permissions.');
     $('#cmShot', ov).disabled = true;
   }
+  // Pinch anywhere on the picture to zoom
+  let pinch = null;
+  ov.addEventListener('touchstart', e => { if (e.touches.length === 2 && track) { const [a, b2] = e.touches; pinch = { d: Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY), z: zoom }; } }, { passive: true });
+  ov.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    const [a, b2] = e.touches, d = Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY);
+    applyZoom(pinch.z * d / pinch.d); zl(zoom, true);
+  }, { passive: true });
+  ov.addEventListener('touchend', e => { if (e.touches.length < 2 && pinch) { pinch = null; setTimeout(() => zl(zoom, false), 600); } }, { passive: true });
   const grab = async () => {
     // A full-size still when the phone offers one, otherwise the sharpest frame of the preview
-    try { if (window.ImageCapture && track) { const blob = await new ImageCapture(track).takePhoto(); return await resizePhoto(blob, 1600); } } catch (e) {}
-    const w = video.videoWidth, h = video.videoHeight; if (!w) return null;
+    const dz = !hw && zoom > 1 ? zoom : 1;
+    try { if (window.ImageCapture && track) { const blob = await new ImageCapture(track).takePhoto(); return dz > 1 ? await cropZoom(await resizePhoto(blob, Math.round(1600 * dz)), dz) : await resizePhoto(blob, 1600); } } catch (e) {}
+    const w = video.videoWidth / dz, h = video.videoHeight / dz; if (!w) return null;
     const sc = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
-    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88);
+    c.getContext('2d').drawImage(video, (video.videoWidth - w) / 2, (video.videoHeight - h) / 2, w, h, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88);
   };
   let busy = false;
   $('#cmShot', ov).onclick = async () => {
@@ -1512,6 +1575,14 @@ async function cameraFor(p, kind = p.status === 'building' ? 'build' : 'photos')
     if (openLast && last && last.kind === 'build') setTimeout(() => buildPhotoSheet(p, p.buildPhotos.find(b => b.id === last.id)), 250);
   }
   $('#cmX', ov).onclick = () => finish(); $('#cmDone', ov).onclick = () => finish();
+}
+// Keep the middle of a photo, for zoom on phones without a real zoom
+async function cropZoom(url, z) {
+  const img = await loadImg(url); if (!img) return url;
+  const w = img.naturalWidth / z, h = img.naturalHeight / z, c = document.createElement('canvas');
+  c.width = Math.round(w); c.height = Math.round(h);
+  c.getContext('2d').drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88);
 }
 // No camera (a computer without one, or the camera was refused): pick from the phone's photos instead
 async function pickInto(p, kind) {
