@@ -1,10 +1,10 @@
 {
   "name": "Nub Score Bug",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "builds": [
     {
       "chipFamily": "ESP32-S3",
-      "parts": [{ "path": "nub-score-bug-1.4.1-full.bin", "offset": 0 }]
+      "parts": [{ "path": "nub-score-bug-1.4.2-full.bin", "offset": 0 }]
     }
   ]
 }
