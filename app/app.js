@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.7';
+const APP_VERSION = '2.1.8';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -1052,9 +1052,9 @@ function bindGrab() {
     else card.style.transform = '';
   };
 }
-function fab(onClick, label = 'Add', extended = false) {
-  const b = document.createElement('button'); b.className = 'fab'; b.setAttribute('aria-label', label);
-  b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${extended ? `<span>${esc(label)}</span>` : ''}`;
+function fab(onClick, label = 'Add', extended = false, icon = '', keep = false) {
+  const b = document.createElement('button'); b.className = 'fab' + (keep ? ' keep' : ''); b.setAttribute('aria-label', label);
+  b.innerHTML = `${icon || '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'}${extended ? `<span>${esc(label)}</span>` : ''}`;
   if (!extended) b.style.padding = '0';
   b.onclick = onClick; document.body.appendChild(b); onScroll();
 }
@@ -1065,7 +1065,9 @@ function confirmSheet(msg, yes, onYes, detail = '') {
 function onScroll() {
   const y = scrollY, top = $('#top');
   if (y > 18) top.classList.add('scrolled'); else if (y < 4) top.classList.remove('scrolled');
-  $$('.fab').forEach(f => f.classList.toggle('fold', y > 60));
+  $$('.fab:not(.keep)').forEach(f => f.classList.toggle('fold', y > 60));
+  // On a piece, the bar title shows once the big number has scrolled under it
+  const ph = $('.pd-head'); top.classList.toggle('notitle', !!ph && ph.getBoundingClientRect().bottom > top.getBoundingClientRect().bottom);
 }
 addEventListener('scroll', onScroll, { passive: true });
 const ICON = {
@@ -1140,7 +1142,7 @@ function measure(o) {
     <div class="kp-go"><button class="btn" id="kpc">Cancel</button><button class="btn primary" id="kpok">Set</button></div>`, { over: true });
   const keys = () => {
     const fr = six ? FR16 : FR8, digit = k => `<button data-k="${k}">${k}</button>`;
-    const fkey = i => { const [n, d] = fr[i]; if (!n) return `<button class="fn" data-f="0">whole</button>`; const on = st.dec == null && st.n === n && st.d === d; return `<button class="fk ${on ? 'on' : ''}" data-f="${n}/${d}">${fracHTML(n / d, '')}</button>`; };
+    const fkey = i => { const [n, d] = fr[i]; if (!n) return `<button class="fn" data-f="0" aria-label="No fraction, whole inches"><span class="fn2">no<br>fraction</span></button>`; const on = st.dec == null && st.n === n && st.d === d; return `<button class="fk ${on ? 'on' : ''}" data-f="${n}/${d}">${fracHTML(n / d, '')}</button>`; };
     $('#kpk').innerHTML = [[1, 2, 3, 0, 1], [4, 5, 6, 2, 3], [7, 8, 9, 4, 5]].map(r => digit(r[0]) + digit(r[1]) + digit(r[2]) + '<i class="div"></i>' + fkey(r[3]) + fkey(r[4])).join('')
       + `<button data-k=".">.</button>${digit(0)}<button class="fn" data-k="bk" aria-label="Backspace">⌫</button><i class="div"></i>${fkey(6)}${fkey(7)}`;
     $$('#kpm [data-six]').forEach(b => b.classList.toggle('on', +b.dataset.six === +six));
@@ -1380,7 +1382,7 @@ VIEWS.pieces = () => {
   if (!S.pieces.length) {
     setTop('Pieces');
     const demo = BD.draw(newBoard(), woodById, 11);
-    v.innerHTML = `<div class="empty-state">${logoSrc() ? `<img class="shoplogo" src="${esc(logoSrc())}" alt="" style="width:220px;margin:0 0 30px">` : ''}<div class="preview" style="min-height:0;padding:22px">${demo}</div><h3>Your first piece</h3><p>Log what you make. Bench numbers it, writes its story, builds the listing and makes a QR tag for the buyer.</p><button class="btn primary" id="first">${ICON.plus} Log a piece</button></div>`;
+    v.innerHTML = `<div class="empty-state">${logoSrc() ? `<img class="shoplogo" src="${esc(logoSrc())}" alt="" style="width:220px;margin:0 0 30px">` : ''}<div class="preview" style="min-height:0;padding:22px">${demo}</div><h2>Your first piece</h2><p>Log what you make. Bench numbers it, writes its story, builds the listing and makes a QR tag for the buyer.</p><button class="btn primary" id="first">${ICON.plus} Log a piece</button></div>`;
     $('#first').onclick = () => go('editPiece', {});
     return;
   }
@@ -1630,7 +1632,7 @@ function stampPhoto(url, label) {
 VIEWS.batch = () => {
   setTop('Batch post');
   const ready = S.pieces.filter(p => p.status === 'available').sort((a, b) => a.no - b.no);
-  BATCH ||= { off: new Set(), price: true, links: false, all: false };
+  BATCH ||= { off: new Set(), price: true, links: false, all: false, saved: false };
   const o = BATCH, v = $('#view');
   const list = () => ready.filter(p => !o.off.has(p.id));
   if (!ready.length) { v.innerHTML = '<p class="muted" style="margin:30px 4px">Nothing is marked Finished right now. Finished pieces show up here, ready to post together.</p>'; return; }
@@ -1641,13 +1643,13 @@ VIEWS.batch = () => {
       <button class="swrow" data-o="all"><div class="grow"><div class="t">Every photo of each piece</div><div class="s">Each one numbered. Off: just the main photo</div></div><span class="switch ${o.all ? 'on' : ''}"><i></i></span></button>
       ${S.settings.pageUrl ? `<button class="swrow" data-o="links"><div class="grow"><div class="t">Story links</div><div class="s">A link under each piece</div></div><span class="switch ${o.links ? 'on' : ''}"><i></i></span></button>` : ''}
     </div>
-    <div class="tray"><div class="tray-h">Your usual lines <span class="small muted">saved for next time</span></div>
-      <label class="f" style="margin-top:0">Top</label><textarea id="btTop" style="min-height:80px">${esc(S.settings.batchTop ?? BATCH_TOP)}</textarea>
+    <details class="tray bt-lines"><summary><span class="grow"><span class="t">Your usual lines</span><span class="s">Top, bottom and town. Also in Shop › Listings</span></span>${ICON.chev}</summary>
+      <label class="f">Top</label><textarea id="btTop" style="min-height:80px">${esc(S.settings.batchTop ?? BATCH_TOP)}</textarea>
       <label class="f">Bottom</label><textarea id="btEnd" style="min-height:80px">${esc(S.settings.batchEnd ?? BATCH_END)}</textarea>
-      <label class="f">Located in</label><input id="btArea" value="${esc(S.settings.area || '')}" placeholder="Pioneer"></div>
+      <label class="f">Located in</label><input id="btArea" value="${esc(S.settings.area || '')}" placeholder="Pioneer"></details>
     <div class="sec">Post text <button class="btn small tonal" id="btCopy">${ICON.copy || ''}Copy</button></div>
     <textarea id="btT" style="min-height:300px"></textarea>
-    <div class="row" style="margin-top:14px"><button class="btn" id="btPh">${ICON.download || ''}Save photos</button><button class="btn primary" id="btFb">Open Facebook</button></div>
+    <div class="row bt-steps" style="margin-top:14px"><button class="btn ${o.saved ? '' : 'primary'}" id="btPh"><span class="stepn">1</span>${o.saved ? 'Saved' : 'Save photos'}</button><button class="btn ${o.saved ? 'primary' : ''}" id="btFb"><span class="stepn">2</span>Open Facebook</button></div>
     <p class="note" style="margin-top:10px" id="btN"></p><div style="height:40px"></div>`;
   fillPhotos(v);
   const fill = async () => {
@@ -1655,9 +1657,9 @@ VIEWS.batch = () => {
     if (o.links && S.settings.pageUrl && l.length) { try { const links = await readyLinks(l); l.forEach((p, i) => o.linkOf[p.id] = links[i]); } catch (e) {} }
     $('#btT').value = l.length ? batchText(l, o) : '';
     const n = l.reduce((a, p) => a + (o.all ? (p.photos || []).length : (p.photos || []).length ? 1 : 0), 0), miss = l.filter(p => !(p.photos || []).length);
-    $('#btN').textContent = `${l.length} piece${l.length === 1 ? '' : 's'}, ${n} photo${n === 1 ? '' : 's'}.${miss.length ? ` No photo yet: ${miss.map(p => 'No. ' + pad(p.no)).join(', ')}.` : ''} Save the photos, then add them from the Bench album and paste the text.`;
+    $('#btN').textContent = `${l.length} piece${l.length === 1 ? '' : 's'}, ${n} photo${n === 1 ? '' : 's'}.${miss.length ? ` No photo yet: ${miss.map(p => 'No. ' + pad(p.no)).join(', ')}.` : ''}`;
   };
-  $$('[data-bt]', v).forEach(b => b.onclick = () => { const id = b.dataset.bt; o.off.has(id) ? o.off.delete(id) : o.off.add(id); b.querySelector('.check').classList.toggle('on', !o.off.has(id)); fill(); });
+  $$('[data-bt]', v).forEach(b => b.onclick = () => { const id = b.dataset.bt; o.saved = false; $('#btPh').className = 'btn primary'; $('#btPh').innerHTML = '<span class="stepn">1</span>Save photos'; $('#btFb').className = 'btn'; o.off.has(id) ? o.off.delete(id) : o.off.add(id); b.querySelector('.check').classList.toggle('on', !o.off.has(id)); fill(); });
   $$('[data-o]', v).forEach(b => b.onclick = () => { const k = b.dataset.o; o[k] = !o[k]; b.querySelector('.switch').classList.toggle('on', o[k]); fill(); });
   $('#btTop').onchange = () => { S.settings.batchTop = $('#btTop').value.trim(); save(); fill(); };
   $('#btEnd').onchange = () => { S.settings.batchEnd = $('#btEnd').value.trim(); save(); fill(); };
@@ -1679,8 +1681,10 @@ VIEWS.batch = () => {
     if (!files.length) return toast('None of these have a photo yet');
     if (bridge && bridge.saveImagesTo) {
       const n = bridge.saveImagesTo(JSON.stringify(files), '');
-      n ? openSheet(`<h2>${n} photo${n === 1 ? '' : 's'} saved</h2><p class="note" style="margin:4px 0 14px">They're in your <b>Bench</b> folder, named <b>Batch ${esc(day)} - 01, 02…</b> in the same order as the post.<br><br>In the Facebook listing, tap Add photos and open the Bench album.</p>
-        <button class="btn primary wide" id="svCopy">Copy the post text</button>`) : toast('Could not save the photos');
+      if (n) { o.saved = true; $('#btPh').className = 'btn'; $('#btPh').innerHTML = '<span class="stepn">1</span>Saved'; $('#btFb').className = 'btn primary'; }
+      n ? openSheet(`<h2>${n} photo${n === 1 ? '' : 's'} saved</h2><p class="note" style="margin:4px 0 14px">They're in your <b>Bench</b> folder, named <b>Batch ${esc(day)} - 01, 02…</b> in the same order as the post.<br><br>In the Facebook post, tap Add photos and open the Bench album, then paste the text.</p>
+        <button class="btn primary wide" id="svFb">Copy the text and open Facebook</button><button class="btn wide" id="svCopy" style="margin-top:8px">Just copy the text</button>`) : toast('Could not save the photos');
+      $('#svFb')?.addEventListener('click', () => { closeSheet(); $('#btFb').click(); });
       $('#svCopy')?.addEventListener('click', () => { copyText($('#btT').value, 'Post text copied'); closeSheet(); });
     } else for (const f of files) saveBytes(Uint8Array.from(atob(f.b64), c => c.charCodeAt(0)), f.name, 'image/jpeg');
   };
@@ -1707,7 +1711,7 @@ VIEWS.piece = ({ id }) => {
     <div class="stepper3" id="stage">${[['building', 'Building'], ['available', 'Finished'], ['sold', 'Sold']].map(([k, l], i) => `<button data-stage="${k}" class="${i === at ? 'on' : i < at ? 'done' : ''}">${l}<small>${i <= at ? dates[k] || '' : ''}</small></button>`).join('')}</div>
     <div class="acts">
       <button id="aCam" class="cam-act">${ICON.camera}Photo</button><button id="aList">${ICON.text}Listing</button><button id="aQr">${ICON.qr}QR tag</button><button id="aCard">${ICON.card}Print card</button><button id="aPage">${ICON.page}Story page</button></div>
-    ${pr != null || wc ? `<div class="money"><div><b>${pr != null ? fmt$(pr) : '—'}</b><span>Price</span></div><div><b>${wc ? fmt$(wc.v) : '—'}</b><span>Wood${wc && wc.est ? ', est.' : ''}</span></div><div><b>${pr != null && wc ? fmt$(pr - wc.v) : '—'}</b><span>Profit</span></div></div>` : ''}
+    ${pr != null || wc ? `<div class="money">${pr != null ? `<div><b>${fmt$(pr)}</b><span>Price</span></div>` : ''}${wc ? `<div><b>${fmt$(wc.v)}</b><span>Wood${wc.est ? ', est.' : ''}</span></div>${pr != null ? `<div><b>${fmt$(pr - wc.v)}</b><span>Profit</span></div>` : ''}` : `<button class="money-add" id="addCost">${ICON.plus}Add wood cost<span>to see your profit</span></button>`}</div>` : ''}
     ${p.woods.length ? `<div class="sec">Woods <span class="small muted">${type.board || type.bowl ? '' : p.woods.length > 1 ? `${p.woods.length} strips${stripW(p) ? `, ${fracHTML(stripW(p).reduce((a, x) => a + x, 0))} wide` : ''}` : ''}</span></div>${lamHTML(p)}` : ''}
     <div class="sec">Details</div>
     <div class="card"><dl class="kv">
@@ -1723,7 +1727,7 @@ VIEWS.piece = ({ id }) => {
     <div class="sec">Progress photos <span class="row" style="gap:6px;flex:none"><button class="btn small tonal" id="addBuild">${ICON.plus}From photos</button><button class="btn small primary" id="camBuild">${ICON.camera}Take</button></span></div>
     ${p.buildPhotos.length ? `<div class="timeline">${[...p.buildPhotos].sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(b => `
       <button class="tl" data-b="${b.id}"><img data-photo="${b.id}" alt=""><div class="tlm"><div class="small muted">${esc(shortDate(b.date))}</div><div>${esc(b.caption || 'Add a caption')}</div>${b.hide ? '<div class="hide">Not on the story page</div>' : ''}</div></button>`).join('')}</div>`
-      : '<p class="note" style="margin-top:0">Glue-up, shaping, first coat of finish. Tap Take to shoot them right here as you go; they show on the story page under the story.</p>'}
+      : '<p class="note" style="margin-top:0">Shots of the glue-up, shaping and finish. They show on the story page.</p>'}
     <div class="sec">Story <button class="btn small tonal" id="editStory">${ICON.edit}Edit</button></div>
     ${storyCardHTML(p)}
     ${p.storyEdited ? `<p class="note">You edited this story. <button class="btn small ghost" id="regen">Write it again from the details</button></p>` : p.storyLocked ? `<p class="note">Kept as it was when it sold, so the buyer's page stays the same. <button class="btn small ghost" id="regen">Write it again</button></p>` : ''}
@@ -1732,6 +1736,7 @@ VIEWS.piece = ({ id }) => {
   $$('.shots img[data-big]', v).forEach(im => im.onclick = () => photoArrange(p.photos, p.photos.indexOf(im.dataset.big), { onChange: () => { save(); autoPublish(8000); render(); } }));
   $('#pvMode', v)?.addEventListener('click', () => { viewMode = viewMode === 'templates' ? 'finished' : 'templates'; render(); });
   $('#edit').onclick = () => go('editPiece', { id });
+  $('#addCost', v)?.addEventListener('click', () => go('editPiece', { id }));
   $('#more').onclick = () => pieceMenu(p, true);
   $('#b3d', v)?.addEventListener('click', () => open3D(p));
   $('#bcut', v)?.addEventListener('click', () => cutListSheet(p));
@@ -2075,13 +2080,16 @@ function bindStock(p, redraw) {
 // Strip direction + grain toggle under a template piece preview
 function angleRow(o) {
   const a = o.angle || 0;
-  return `<label class="f">Strip direction</label><div class="anglerow" style="margin-top:0">
-    <div class="seg" id="ang">${[[0, 'Along'], [90, 'Across'], [45, '↗'], [-45, '↘']].map(([d, l]) => `<button data-ang="${d}" class="${a === d ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <input type="range" id="angr" min="-90" max="90" step="5" value="${a}" aria-label="Strip angle"></div>
+  return `<div class="angh"><label class="f">Stripe angle</label><span class="angv" id="angv">${angleWords(a)}</span></div>
+    <div class="seg angseg" id="ang">${[[0, 'Along'], [90, 'Across'], [45, 'Up'], [-45, 'Down']].map(([d, l]) => `<button data-ang="${d}" class="${a === d ? 'on' : ''}" aria-label="${l === 'Up' || l === 'Down' ? 'Diagonal ' + l.toLowerCase() : l}">${stripeIcon(d)}${l}</button>`).join('')}</div>
+    <input type="range" class="angr" id="angr" min="-90" max="90" step="5" value="${a}" aria-label="Stripe angle, fine tune">
     <button class="swrow" id="gtog" style="padding-bottom:0"><div class="grow"><div class="t">Wood grain in the drawing</div></div><span class="switch ${GR.on ? 'on' : ''}"><i></i></span></button>`;
 }
+function angleWords(a) { return !a ? 'Along the piece' : Math.abs(a) === 90 ? 'Straight across' : `${Math.abs(a)}° ${a > 0 ? 'up' : 'down'}`; }
+// Three little stripes at the angle, so the buttons show what they do
+function stripeIcon(d) { return `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(${-d} 12 12)"><path d="M4 7h16M4 12h16M4 17h16"/></g></svg>`; }
 function bindAngle(root, o, redraw) {
-  const set = d => { o.angle = d; $$('[data-ang]', root).forEach(x => x.classList.toggle('on', +x.dataset.ang === d)); const r = $('#angr', root); if (r) r.value = d; redraw(); };
+  const set = d => { o.angle = d; $$('[data-ang]', root).forEach(x => x.classList.toggle('on', +x.dataset.ang === d)); const r = $('#angr', root); if (r) r.value = d; const w = $('#angv', root); if (w) w.textContent = angleWords(d); redraw(); };
   $$('[data-ang]', root).forEach(b => b.onclick = () => set(+b.dataset.ang));
   $('#angr', root)?.addEventListener('input', e => set(+e.target.value));
   $('#gtog', root)?.addEventListener('click', () => { GR.on = !GR.on; S.settings.grain = GR.on; save(); $('#gtog .switch', root).classList.toggle('on', GR.on); redraw(); });
@@ -2380,6 +2388,7 @@ VIEWS.editPiece = ({ id }, frame) => {
   };
   drawCombo(); comboRedraw = drawCombo;
   $$('[data-s]', v).forEach(b => b.onclick = () => { p.status = b.dataset.s; $$('[data-s]', v).forEach(x => x.classList.toggle('on', x === b)); });
+  fab(() => $('#saveP').click(), 'Save', true, ICON.check, true);
   $('#saveP').onclick = () => {
     readFields();
     if (type.bowl) p.woods = bowlWoods(p.bowl);
@@ -2420,8 +2429,9 @@ function longPress(root, sel, fn) {
   root.addEventListener('contextmenu', e => { const el = e.target.closest(sel); if (!el) return; e.preventDefault(); if (!fired) { fired = true; cancel(); haptic(14); fn(el); } });
 }
 function actionSheet(title, items) {
-  items = items.filter(Boolean);
-  openSheet(`<h2>${esc(title)}</h2><div class="card flush">${items.map((it, i) => `<button class="listrow" data-ai="${i}"><div class="grow"><div class="t" ${it[2] ? 'style="color:var(--danger)"' : ''}>${esc(it[0])}</div></div></button>`).join('')}</div>`);
+  items = items.filter(Boolean).filter((it, i, a) => it !== '-' || (i > 0 && a[i - 1] !== '-' && i < a.length - 1));
+  const groups = [[]]; items.forEach((it, i) => it === '-' ? groups.push([]) : groups[groups.length - 1].push([it, i]));
+  openSheet(`<h2>${esc(title)}</h2>${groups.filter(g => g.length).map(g => `<div class="card flush sheet-group">${g.map(([it, i]) => `<button class="listrow" data-ai="${i}">${it[3] ? `<span class="ai-ic">${it[3]}</span>` : ''}<div class="grow"><div class="t" ${it[2] ? 'style="color:var(--danger)"' : ''}>${esc(it[0])}</div></div></button>`).join('')}</div>`).join('')}`);
   $$('#sheetCard [data-ai]').forEach(b => b.onclick = () => { const it = items[+b.dataset.ai]; closeSheet(); setTimeout(it[1], 30); });
 }
 function askText(title, value, onDone, label = 'Name') {
@@ -2454,18 +2464,23 @@ async function thanksSheet(p) {
 }
 function pieceMenu(p, inside = false) {
   if (!p) return;
+  // The next step for where the piece is at leads; everything else sits below; Delete stands apart
+  const next = { building: ['Mark as finished', () => setStatus(p, 'available'), false, ICON.check], available: ['Mark as sold', () => setStatus(p, 'sold'), false, ICON.tag], sold: ['Thank-you message for the buyer', () => thanksSheet(p), false, ICON.text] }[p.status];
   actionSheet(`${typeName(p)} No. ${pad(p.no)}`, [
+    ['Take a photo', () => cameraFor(p), false, ICON.camera],
+    next,
+    p.status !== 'sold' && ['Listing for Marketplace', () => go('listing', { id: p.id }), false, ICON.text],
+    '-',
     !inside && ['Open', () => go('piece', { id: p.id })],
     !inside && ['Edit', () => go('editPiece', { id: p.id })],
-    ['Take a photo', () => cameraFor(p)],
     ['Make another like it', () => duplicatePiece(p)],
-    p.status !== 'building' && ['Mark as building', () => setStatus(p, 'building')],
-    p.status !== 'available' && ['Mark as finished', () => setStatus(p, 'available')],
-    p.status !== 'sold' && ['Mark as sold', () => setStatus(p, 'sold')],
-    ['Listing for Marketplace', () => go('listing', { id: p.id })],
+    p.status !== 'building' && ['Move back to building', () => setStatus(p, 'building')],
+    p.status === 'building' && ['Mark as sold', () => setStatus(p, 'sold')],
+    p.status === 'sold' && ['Move back to finished', () => setStatus(p, 'available')],
+    p.status === 'sold' && ['Listing for Marketplace', () => go('listing', { id: p.id })],
     ['Print a card', () => S.settings.pageUrl ? printCardsSheet(p) : pageSetupSheet(() => printCardsSheet(p))],
-    p.status === 'sold' && ['Thank-you message for the buyer', () => thanksSheet(p)],
     S.settings.pageUrl && ['Share the story link', async () => { const [link] = await readyLinks([p]); if (link) shareText(link, pieceTitle(p)); }],
+    '-',
     ['Delete', () => deletePieceNow(p, inside), true]
   ]);
 }
@@ -2587,7 +2602,7 @@ VIEWS.project = ({ id }) => {
 };
 
 VIEWS.catalog = () => {
-  setTop('Catalog', `<button class="icon" id="tryCombo" aria-label="Try a combination">${ICON.combo}</button><button class="icon" id="addTpl" aria-label="Add templates">${ICON.plus}</button>`);
+  setTop('Catalog', `<button class="btn small tonal" id="tryCombo">${ICON.combo}Combos</button><button class="icon" id="addTpl" aria-label="Add templates">${ICON.plus}</button>`);
   const v = $('#view');
   const groups = liveGroups();   // the standard sections always show, even when empty
   if (!groups.some(g => g.id === catGroup)) catGroup = groups[0]?.id;
@@ -2914,7 +2929,7 @@ async function addSvgTemplate() {
 /* ---------- Woods ---------- */
 let woodScope = 'shop', woodQuery = '', woodSort = 'az';
 VIEWS.woods = () => {
-  setTop('Woods', `<button class="icon" id="wid" aria-label="Identify a wood from a photo">${ICON.camera}</button><button class="icon" id="addWood" aria-label="Add a custom wood">${ICON.plus}</button>`);
+  setTop('Woods', `<button class="btn small tonal" id="wid" aria-label="Identify a wood from a photo">${ICON.camera}Identify</button><button class="icon" id="addWood" aria-label="Add a custom wood">${ICON.plus}</button>`);
   const v = $('#view');
   const tracked = S.shop.map(id => stockOf(id)).filter(s => s.bf != null), onHand = tracked.reduce((a, s) => a + s.bf, 0), worth = tracked.reduce((a, s) => a + (s.cost > 0 ? s.bf * s.cost : 0), 0);
   v.innerHTML = `<div class="search">${ICON.search}<input id="wsq" type="search" placeholder="Search ${allWoods().length} woods" value="${esc(woodQuery)}" autocomplete="off"></div>
@@ -2931,7 +2946,7 @@ VIEWS.woods = () => {
     else if (woodScope === 'shop' && !q) list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     $('#wl').innerHTML = (q && guesses.length ? '<div class="listrow small muted">Did you mean…</div>' : '') + list.map(w => `<div class="listrow" style="padding:8px 10px 8px 14px"><button class="grow row" data-w="${w.id}" style="gap:12px;text-align:left">${swatch(w, 36, 10)}
       <div class="grow" style="min-width:0"><div class="t">${esc(w.name)}</div><div class="s">${esc(woodSub(w))}</div></div></button>
-      <button class="check ${S.shop.includes(w.id) ? 'on' : ''}" data-sw="${w.id}" aria-label="${S.shop.includes(w.id) ? 'Take out of my shop' : 'Put in my shop'}">${ICON.check}</button></div>`).join('') + (q && !findWoods(q).hits.length ? `<button class="listrow add" id="addNewW">+ Add "${esc(q)}" as a new wood</button>` : '') || '<div class="listrow muted">No woods in your shop yet. Switch to All woods and tick the ones you have.</div>';
+      <button class="check ${S.shop.includes(w.id) ? 'on' : ''} ${woodScope === 'shop' ? 'quiet' : ''}" data-sw="${w.id}" aria-label="${S.shop.includes(w.id) ? 'Take out of my shop' : 'Put in my shop'}">${ICON.check}</button></div>`).join('') + (q && !findWoods(q).hits.length ? `<button class="listrow add" id="addNewW">+ Add "${esc(q)}" as a new wood</button>` : '') || '<div class="listrow muted">No woods in your shop yet. Switch to All woods and tick the ones you have.</div>';
     $('#addNewW', v)?.addEventListener('click', () => newWoodFlow(q, () => { woodQuery = ''; }));
     $$('[data-w]', v).forEach(b => b.onclick = () => go('editWood', { id: b.dataset.w }));
     $$('[data-sw]', v).forEach(b => b.onclick = () => { const id = b.dataset.sw; if (S.shop.includes(id)) S.shop = S.shop.filter(x => x !== id); else S.shop.push(id); save(); b.classList.toggle('on'); haptic(8); $('[data-sc="shop"] b').textContent = S.shop.length; });
@@ -3132,7 +3147,7 @@ VIEWS.calc = () => {
   const cur = () => c.typed ? calcVal(c.st) : c.result != null ? c.result : c.acc != null ? c.acc : calcVal(c.st);
   const keys = () => {
     const fr = c.six ? FR16 : FR8, dg = k => `<button data-k="${k}">${k}</button>`;
-    const fk = i => { const [n, d] = fr[i]; if (!n) return `<button class="fn" data-f="0">whole</button>`; const on = c.typed && c.st.dec == null && c.st.n === n && c.st.d === d; return `<button class="fk ${on ? 'on' : ''}" data-f="${n}/${d}">${fracHTML(n / d, '')}</button>`; };
+    const fk = i => { const [n, d] = fr[i]; if (!n) return `<button class="fn" data-f="0" aria-label="No fraction, whole inches"><span class="fn2">no<br>fraction</span></button>`; const on = c.typed && c.st.dec == null && c.st.n === n && c.st.d === d; return `<button class="fk ${on ? 'on' : ''}" data-f="${n}/${d}">${fracHTML(n / d, '')}</button>`; };
     const op = o => `<button class="op ${c.op === o && !c.typed ? 'on' : ''}" data-op="${o}">${o}</button>`;
     $('#ck').innerHTML = [[1, 2, 3, 0, 1, '÷'], [4, 5, 6, 2, 3, '×'], [7, 8, 9, 4, 5, '−']].map(r => dg(r[0]) + dg(r[1]) + dg(r[2]) + '<i class="div"></i>' + fk(r[3]) + fk(r[4]) + '<i class="div"></i>' + op(r[5])).join('')
       + `<button data-k=".">.</button>${dg(0)}<button class="fn" data-k="bk" aria-label="Backspace">⌫</button><i class="div"></i>${fk(6)}${fk(7)}<i class="div"></i>${op('+')}`;
@@ -3219,7 +3234,7 @@ VIEWS.shop = () => {
   v.innerHTML = `
     <div class="filters">${[['year', 'This year'], ['12', 'Last 12 months'], ['all', 'All time']].map(([k, l]) => `<button data-r="${k}" class="${shopRange === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="stats">
-      <div class="stat big"><div><b>${fmt$(total)}</b><span>sales ${rangeName}</span></div><div class="side">${sold.length} sold${avg != null ? `<br>${fmt$(avg)} average` : ''}</div></div>
+      <div class="stat big">${sold.length ? `<div><b>${fmt$(total)}</b><span>sales ${rangeName}</span></div>` : `<div><b class="quiet">No sales yet</b><span>${rangeName === 'all time' ? 'Mark a piece sold and it counts here' : rangeName}</span></div>`}${sold.length ? `<div class="side">${sold.length} sold${avg != null ? `<br>${fmt$(avg)} average` : ''}</div>` : ''}</div>
       ${soldAll.length ? `<div class="stat"><b>${withCost.length ? fmt$(profit) : '—'}</b><span>${withCost.length ? `profit on ${withCost.length} with a wood cost` : 'profit, once pieces have a wood cost'}</span></div>` : ''}
       <div class="stat"><b>${ready.length}</b><span>finished${asking ? `, ${fmt$(asking)} asking` : ''}</span></div>
       <div class="stat"><b>${building.length}</b><span>on the bench</span></div>
@@ -3233,7 +3248,7 @@ VIEWS.shop = () => {
     <div class="card flush">
       ${[['setProfile', ICON.user, 'You and your shop', [S.settings.shop || S.settings.maker, S.settings.email].filter(Boolean).join(', ')],
         ['setStory', ICON.globe, 'Story page and QR codes', ghOn() ? (S.settings.pageUrl || '').replace(/^https:\/\//, '') : S.settings.pageUrl ? 'Your own web address' : 'Not set up yet'],
-        ['setListing', ICON.tag, 'Listings', 'What every listing ends with'],
+        ['setListing', ICON.tag, 'Listings', 'Your town, listing ending, batch post lines'],
         ['setTypes', ICON.shapes, 'Item types', `${S.types.length} types, ${S.kinds.length} kitchen tool kinds`],
         ['setFinishes', ICON.drop, 'Finishes', S.finishes.map(f => f.name).join(', ')],
         ['setLook', ICON.sun, 'Look', { auto: 'Match phone', light: 'Light', dark: 'Dark' }[S.settings.theme || 'auto']],
@@ -3306,10 +3321,14 @@ VIEWS.setStory = () => {
 VIEWS.setListing = () => {
   setTop('Listings');
   const st = S.settings, v = $('#view');
-  v.innerHTML = `<div class="tray" style="margin-top:4px"><label class="f" style="margin-top:0">End of every listing</label><textarea id="lend" style="min-height:90px">${esc(st.listingEnd)}</textarea>
-    <label class="f">Pickup area <span>Shown in the Marketplace helper so you can paste it</span></label><input id="larea" value="${esc(st.area || '')}" placeholder="Pioneer">
-    <p class="note">Listings are written from each piece's details. Open a piece and tap Listing to copy it into Facebook Marketplace.</p></div>`;
+  v.innerHTML = `<div class="tray" style="margin-top:4px"><label class="f" style="margin-top:0">Your town <span>Goes in every listing and batch post</span></label><input id="larea" value="${esc(st.area || '')}" placeholder="Pioneer"></div>
+    <div class="tray"><div class="tray-h">One piece at a time</div><label class="f" style="margin-top:0">End of every listing</label><textarea id="lend" style="min-height:90px">${esc(st.listingEnd)}</textarea>
+    <p class="note">Open a piece and tap Listing to copy it into Facebook Marketplace.</p></div>
+    <div class="tray"><div class="tray-h">Batch post</div><label class="f" style="margin-top:0">Top</label><textarea id="lbTop" style="min-height:80px">${esc(st.batchTop ?? BATCH_TOP)}</textarea>
+    <label class="f">Bottom</label><textarea id="lbEnd" style="min-height:80px">${esc(st.batchEnd ?? BATCH_END)}</textarea></div>`;
   $('#lend').onchange = () => { st.listingEnd = $('#lend').value.trim(); save(); };
+  $('#lbTop').onchange = () => { st.batchTop = $('#lbTop').value.trim(); save(); };
+  $('#lbEnd').onchange = () => { st.batchEnd = $('#lbEnd').value.trim(); save(); };
   $('#larea').onchange = () => { st.area = $('#larea').value.trim(); save(); };
 };
 VIEWS.setTypes = () => {
