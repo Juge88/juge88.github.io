@@ -1644,8 +1644,13 @@ $('#fwBtn').onclick=async()=>{
   if(!L||!L.ver||!L.file){toast('Couldn’t read the update list.');return}
   if(PTRVER>=L.ver){toast('The pointer is up to date (version '+PTRVER+').');return}
   if(!confirm('Install version '+L.ver+' on the pointer?'+(L.notes?'\n\n'+L.notes:'')+'\n\nIt downloads by itself, then restarts. Takes about a minute. Keep it plugged in.'))return;
-  try{const r=await pfetch('/api/ota',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:SITE+'fw/'+L.file})});if(!r.ok)throw 0}
-  catch(e){toast('The pointer didn’t take the update request. Try again in a moment.');return}
+  // The pointer briefly drops its online link while it downloads (e.g. the station's orbit), so keep asking for up to a minute.
+  let sent=false;toast('Sending the update to the pointer…');
+  for(let i=0;i<8&&!sent;i++){
+    try{const r=await pfetch('/api/ota',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:SITE+'fw/'+L.file})});if(r.ok)sent=true}catch(e){}
+    if(!sent)await new Promise(r=>setTimeout(r,6000));
+  }
+  if(!sent){toast('Couldn’t reach the pointer for a minute. Make sure it’s plugged in and on its Wi-Fi, then try again.');return}
   toast('Updating to version '+L.ver+'. Keep it plugged in. About a minute.');
   const t0=Date.now(),want=L.ver,w=setInterval(()=>{
     if(PTRVER>=want){clearInterval(w);toast('Updated to version '+want+'.');return}
