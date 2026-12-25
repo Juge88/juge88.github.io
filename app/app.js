@@ -10,7 +10,7 @@ const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.10';
+const APP_VERSION = '2.1.11';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';

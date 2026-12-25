@@ -531,7 +531,7 @@ const TEMPLATE_GUIDES = [
     img: 'guide-charcuterie.png', caption: 'The four handles, shown in walnut, maple and cherry.', untested: true },
   { test: t => t.group === 'egg-tray', title: 'Egg trays',
     print: 'ET1 is a 1/2 inch router template: PLA or PETG, 4 walls, 30–40% infill. ET1H is a 5 mm plate: PLA, 3 walls, 15% infill.',
-    steps: ['ET1 is the end panel. The whole panel is drawn as a bell: crown and loop at the top, sides that flare out to a lip.', 'The open mouth at the bottom sits over the bell below, so trays stack into a tower of bells.', 'Rout every end panel from ET1: bandsaw about 1/16 inch outside the line, tape the template on, and flush-trim with a 1/2 inch bearing bit.', 'ET1H marks the egg board, a 3/4 inch board. Mark it from each end, then drill 1 1/2 inch Forstner holes 1/2 inch deep.'],
+    steps: ['ET1 is the end panel. The whole panel is drawn as a bell: crown and loop at the top, sides that flare out to a lip.', 'The open mouth at the bottom sits over the bell below, so trays stack into a tower of bells.', 'Rout every end panel from ET1: bandsaw about 1/16 inch outside the line, tape the template on, and flush-trim with a 1/2 inch bearing bit.', 'ET1H marks the egg board, a 3/4 inch board. Mark it from each end, then drill 1 1/2 inch Forstner holes all the way through.'],
     img: 'guide-eggtray.png', caption: 'First draft, refined, and refined with a maple stripe, single and stacked.', untested: true },
   { test: t => t.group === 'side-view', title: 'Side views',
     print: '',
