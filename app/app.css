@@ -802,3 +802,13 @@ button.check::after { content: ''; position: absolute; inset: -7px; }
 .lowline .grow { min-height: 40px; font-size: 15px; font-weight: 650; line-height: 1.25; }
 .lowline .grow span { display: block; margin-top: 1px; font-size: 13px; font-weight: 450; }
 .lowline .btn { flex: none; background: var(--surface); color: var(--ink); }
+
+/* 2.1.12: print settings on a template */
+.psum { margin: -4px 0 14px; text-wrap: pretty; font-size: 15px; line-height: 1.45; }
+.ptab { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ptab th, .ptab td { padding: 9px 0; text-align: left; font-weight: 450; }
+.ptab thead th { padding-top: 0; font-weight: 650; }
+.ptab tbody tr { border-top: 1px solid var(--line); }
+.ptab tbody th { width: 30%; color: var(--ink-2); }
+.ptab td, .ptab thead th { width: 35%; }
+.pfile { margin: 10px 0 0; overflow-wrap: anywhere; }

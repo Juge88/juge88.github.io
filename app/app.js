@@ -10,7 +10,7 @@ const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.11';
+const APP_VERSION = '2.1.12';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -2865,6 +2865,17 @@ async function openTpl3D(id) {
   };
   show(true);
 }
+// Print settings from the master set's guide. A version you brought in yourself has the same settings, but its time and weight aren't known.
+function printTray(t) {
+  const p = PRINTS[t.code]; if (!p) return '';
+  const own = ownTpl(t) || isOldTpl(t), time = m => m ? [m >= 60 && `${Math.floor(m / 60)} hr`, (m % 60 || m < 60) && `${m % 60} min`].filter(Boolean).join(' ') : 'Not sliced yet';
+  const rows = [!own && (p.min[0] || p.min[1]) && ['Time', ...p.min.map(time)], !own && p.g[0] && ['Weight', ...p.g.map(g => `About ${g} g`)], ['Nozzle', ...PRINT_SET.temps.map(x => x[0] + ' °C')], ['Bed', ...PRINT_SET.temps.map(x => x[1] + ' °C')]].filter(Boolean);
+  const note = t.joint && !S.printed[t.id] ? 'PETG can fit differently in the dovetail, so print one pair and test it before the rest.' : t.code === 'T2' && !own ? 'The time is for both carriers.' : '';
+  return `<div class="tray"><div class="tray-h">Print settings<span class="small muted">Bambu A1</span></div>
+    <p class="psum">${p.walls} walls, ${p.infill}% infill, ${PRINT_SET.layer} mm layers. No brim or supports.</p>
+    <table class="ptab"><thead><tr><td></td><th scope="col">PLA</th><th scope="col">PETG</th></tr></thead><tbody>${rows.map(([h, a, b]) => `<tr><th scope="row">${h}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
+    ${own ? '' : `<p class="note pfile">Print file: ${esc(p.file)}, in 0_Print_Ready</p>`}${note ? `<p class="note pfile">${note}</p>` : ''}</div>`;
+}
 VIEWS.template = ({ id }) => {
   const t = tplById(id); if (!t) return back();
   const isCustom = S.templates.some(x => x.id === id);
@@ -2880,6 +2891,7 @@ VIEWS.template = ({ id }) => {
     ${heads.length ? `<div class="tray"><div class="tray-h">Goes with these heads<span class="small muted">Any handle fits</span></div>${heads.map(h => pairRow(h, (S.kinds.find(k => k.id === h.kind) || {}).name || '')).join('')}</div>` : ''}
     ${prev ? `<div class="tray"><div class="tray-h">Earlier version<span class="small muted">${nPrev ? `${nPieces(nPrev)} ${nPrev > 1 ? 'use' : 'uses'} it` : 'Not used in a piece'}</span></div><button class="tpair" id="tback"><div class="pv">${tplArt(prev, woods)}</div><div class="grow"><div class="t">${esc(prev.code)} ${esc(prev.name)}</div><div class="s">Go back to this one</div></div><span class="chev">${ICON.chev}</span></button></div>` : ''}
     <div class="tray"><button class="swrow" id="prt" style="padding:4px 2px"><div class="grow"><div class="t">Printed</div><div class="s">${S.printed[id] ? 'Printed ' + esc(new Date(S.printed[id] + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'Not printed yet'}</div></div><span class="switch ${S.printed[id] ? 'on' : ''}"><i></i></span></button></div>
+    ${printTray(t)}
     ${guide ? `<div class="tray"><div class="tray-h">How to use</div>${guide.print ? `<p class="gprint"><b>Print:</b> ${esc(guide.print)}</p>` : ''}${guide.steps.length ? `<ol class="gsteps">${guide.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${guide.tip ? `<p class="note" style="margin:8px 0 0">${esc(guide.tip)}</p>` : ''}${guide.img ? `<figure class="gfig"><img id="gimg" src="${guide.img}" alt=""><figcaption>${esc(guide.caption || '')}</figcaption></figure>` : ''}${guide.untested && !S.printed[id] ? '<p class="note" style="margin:8px 0 0">Not test-printed yet. Flip Printed on once you have.</p>' : ''}</div>` : ''}
     <div class="tray" id="stlTray" hidden><button class="swrow" id="stlGet" style="padding:4px 2px"><div class="grow"><div class="t">Download STL</div><div class="s" id="stlName"></div></div><span class="chev">${ICON.chev || '›'}</span></button></div>
     <div class="tray"><label class="f">Name</label><input id="tname" value="${esc(t.name)}">
