@@ -180,6 +180,7 @@ const G = (() => {
   // so a mirrored copy or a longer variant still counts as different.
   const loopsOf = d => (d.match(/M[^MZ]*Z?/g) || []).map(r => r.replace(/[MZ]/g, '').trim().split(/\s*L\s*/).map(s => s.split(',').map(Number)).filter(p => p.length === 2 && !p.some(isNaN)));
   function sig(t) {
+    if (t && t.sig) return t.sig;   // a part that isn't a flat plate is drawn from its side; this is what its file reads as
     if (!t || !t.d) return null;
     const L = loopsOf(t.d)[0]; if (!L || L.length < 3) return null;
     const c = centroid(L); return { w: t.w, h: t.h, a: Math.abs(area(L)), cx: c[0] / t.w, cy: c[1] / t.h };
@@ -208,6 +209,6 @@ const G = (() => {
     return { code, name: s || base };
   }
 
-  return { parseSTL, slice, fromLoops, fromSTL, minRect, sameShape, findJoint, mateMatrix, apply, mul, inside, area, centroid, nameFromFile };
+  return { parseSTL, slice, fromLoops, fromSTL, minRect, sig, sameShape, findJoint, mateMatrix, apply, mul, inside, area, centroid, nameFromFile };
 })();
 if (typeof module !== 'undefined') module.exports = G;

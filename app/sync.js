@@ -1,7 +1,7 @@
 'use strict';
 /* Sync: the same pieces on the phone and on a computer.
    Everything goes through a private GitHub repo ("bench-data") that only the owner's code can open.
-   state.json holds the pieces and settings, photos/<id> holds each photo.
+   state.json holds the pieces and settings, photos/<id> holds each photo (and photos/stl-<id> each STL you imported).
    Each side remembers when it last changed every piece; the newer change wins, piece by piece. */
 
 const SYK = 'bench.sync';
@@ -25,6 +25,17 @@ function syTouch() {
   for (const id of Object.keys(SY.del)) if (now - SY.del[id] > 90 * 864e5) delete SY.del[id];
   if (changed) sySave();
   return changed;
+}
+
+// First start after an app update. Whatever the update itself rewrote (see tidyTemplates) isn't a change you made, so it keeps
+// the time of your last real one. Otherwise the computer, opened days later, would undo ticks and notes made on the phone since.
+function syAfterUpdate() {
+  if (SY.app === APP_VERSION) return;
+  if (SY.synced) {
+    for (const k of syKeys()) { const h = strHash(JSON.stringify(syGet(k) ?? null)), m = SY.k[k]; if (!m || m.h !== h) SY.k[k] = { h, t: m ? m.t + 1 : 1 }; }
+    for (const p of S.pieces) { const m = SY.p[p.id]; if (!m) continue; const h = strHash(JSON.stringify(p)); if (m.h !== h) SY.p[p.id] = { h, t: m.t + 1 }; }
+  }
+  SY.app = APP_VERSION; sySave();
 }
 
 const syBuild = () => ({ v: 1, rev: Date.now(), k: SY.k, p: SY.p, del: SY.del, version: S.version, state: Object.fromEntries(syKeys().map(k => [k, syGet(k)])), pieces: S.pieces });
@@ -113,17 +124,18 @@ async function syPut(sha) {
 async function syPhotos() {
   const ids = new Set(); S.pieces.forEach(p => { (p.photos || []).forEach(i => ids.add(i)); (p.buildPhotos || []).forEach(b => ids.add(b.id)); });
   (S.projects || []).forEach(q => (q.photos || []).forEach(i => ids.add(i)));
+  S.templates.forEach(t => { if (t.stlName) ids.add('stl:' + t.id); });   // the STL files you brought in, so they open in 3D and download there too
   if (!ids.size) return false;
   const remote = new Set();
   try { (await gh(`${syRepo()}/contents/photos${SY.head ? '?ref=' + SY.head : ''}`)).forEach(f => remote.add(f.name)); } catch (e) { if (e.status !== 404) throw e; }
   let moved = 0, got = false; const g = S.settings.gh;
   for (const id of ids) {
     if (moved >= 12) { SY.more = true; break; }
-    const have = await photoGet(id);
-    if (have && !remote.has(id)) {
-      await gh(`${syRepo()}/contents/photos/${id}`, { method: 'PUT', body: { message: 'Photo', content: syUtf8b64(have), branch: g.dataBranch || 'main' }, timeout: 60000 }); moved++;
-    } else if (!have && remote.has(id)) {
-      const r = await fetch(`https://api.github.com${syRepo()}/contents/photos/${id}`, { headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    const have = await photoGet(id), file = id.replace(':', '-');
+    if (have && !remote.has(file)) {
+      await gh(`${syRepo()}/contents/photos/${file}`, { method: 'PUT', body: { message: 'Photo', content: syUtf8b64(have), branch: g.dataBranch || 'main' }, timeout: 60000 }); moved++;
+    } else if (!have && remote.has(file)) {
+      const r = await fetch(`https://api.github.com${syRepo()}/contents/photos/${file}`, { headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
       if (r.ok) { await photoPut(id, await r.text()); moved++; got = true; }
     }
   }
@@ -177,6 +189,7 @@ function syLoginFromLink() {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ghOn() && (!SY.last || Date.now() - SY.last > 20000)) syncNow(); });
 window.addEventListener('online', () => syQueue(500));
+syAfterUpdate();
 if (!syLoginFromLink() && ghOn()) setTimeout(syncNow, 2500);
 setInterval(syShow, 30000);
 // Live: while Bench is open on the screen, look for changes from the other device every 20 seconds.

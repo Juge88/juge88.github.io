@@ -476,6 +476,7 @@ function buildStoryDict() {
     ...BOARD_STYLES.map(b => b.story),
     ...DEFAULT_FINISHES.map(f => f.story),
     ...(typeof BUILTIN_TEMPLATES !== 'undefined' ? BUILTIN_TEMPLATES.map(t => t.inspiration) : []),
+    ...(typeof RETIRED_TEMPLATES !== 'undefined' ? RETIRED_TEMPLATES.map(t => t.inspiration) : []),
     ...STORY_RETIRED,
     ...Object.values(PHRASES_LEGACY).flat().flatMap(frag),
     ...(typeof STORY_EXTRA !== 'undefined' ? STORY_EXTRA : []),

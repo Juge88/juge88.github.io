@@ -6,11 +6,11 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad = n => String(n).padStart(3, '0');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(), two = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };   // the date where you are (toISOString is London's, a day ahead every evening)
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const clone = o => JSON.parse(JSON.stringify(o));
 const bridge = window.Android || null;
-const APP_VERSION = '2.1.8';
+const APP_VERSION = '2.1.10';
 
 /* ---------- Storage ---------- */
 const KEY = 'bench.v1';
@@ -32,6 +32,53 @@ function load() {
   S.stock ??= {};
   S.projects ??= [];
   migrate();
+  tidyTemplates();
+}
+/* Some templates have been redrawn: A2 is Frame now, A5 has a new shape. The new shape has an id of its own, and the old
+   one keeps its id and steps out of the Catalog (RETIRED_TEMPLATES). So a piece logged with the old shape keeps its drawing
+   and its story here, on the computer, on its web page and on a tag already printed.
+   This moves what you had on the old one over to the new one. It runs at every start and does nothing once that's done,
+   so it also tidies up after a computer that was still on the older app. */
+const RETIRED = typeof RETIRED_TEMPLATES !== 'undefined' ? RETIRED_TEMPLATES : [];
+const loggedAt = p => parseInt(String(p.id).slice(0, 8), 36) || Date.parse(p.date || '') || 0;   // a piece's id starts with the moment it was logged
+function tidyTemplates() {
+  let did = false;
+  const move = (from, to, when = () => true) => S.pieces.forEach(p => { for (const k in p.templates || {}) if (p.templates[k] === from && when(p)) p.templates[k] = to; });
+  const under = t => { for (let i = 0; t && t.replaces && i < 99; i++) { const up = S.templates.find(x => x.id === t.replaces); if (!up) return t.replaces; t = up; } return ''; };   // the built-in one your versions sit on
+  for (const old of [...RETIRED].sort((a, b) => Date.parse(b.until) - Date.parse(a.until))) {   // the latest change first, so your latest notes win
+    const now = BUILTIN_TEMPLATES.find(t => t.code === old.code); if (!now) continue;
+    // You imported the new one yourself? The built-in one takes its place. Pieces logged since it existed go along; earlier ones were the old shape.
+    const mine = S.templates.find(t => t.id === old.id);
+    if (mine) {
+      const same = G.sameShape(mine, old), from = Date.parse(old.until);
+      if (!same) move(old.id, now.id, p => loggedAt(p) >= from);
+      swapMine(mine, now.id); did = true;
+    }
+    // Versions you put on top of the old one yourself: if it's the same shape as the new built-in one, that takes over. Any other steps out and stays with its pieces.
+    for (const t of S.templates.filter(t => under(t) === old.id)) {
+      if (G.sameShape(t, now)) { move(t.id, now.id); if (S.printed[t.id]) S.printed[now.id] ||= S.printed[t.id]; delete S.printed[t.id]; swapMine(t, now.id); }
+      else if (!t.retired) { moveNotes(t, now.id); retireOwn(t); } else continue;
+      did = true;
+    }
+    // Notes and colors come along. A new name or story text only stays with the old one when the template itself was renamed.
+    if (S.tplEdits[old.id]) {
+      const keep = { ...S.tplEdits[old.id] }; if (old.renamed) { delete keep.name; delete keep.inspiration; }
+      for (const k in keep) if ((S.tplEdits[now.id] || {})[k] === undefined) { (S.tplEdits[now.id] ||= {})[k] = keep[k]; did = true; }
+    }
+    if (S.printed[old.id]) { if (old.tick && !S.printed[now.id]) S.printed[now.id] = S.printed[old.id]; delete S.printed[old.id]; did = true; }
+    if (S.hiddenTpls.includes(old.id)) { S.hiddenTpls = S.hiddenTpls.filter(x => x !== old.id); did = true; }
+  }
+  if (did) save();
+}
+// Takes out a template you imported now that Bench has it built in. Your notes and colors move to the built-in one.
+function moveNotes(mine, id) {
+  const keep = {}; ['notes', 'printColor', 'print'].forEach(k => { if (mine[k] !== undefined && mine[k] !== '') keep[k] = mine[k]; });
+  if (Object.keys(keep).length) S.tplEdits[id] = { ...(S.tplEdits[id] || {}), ...keep };
+}
+function swapMine(mine, id) {
+  moveNotes(mine, id);
+  S.templates = S.templates.filter(t => t !== mine);
+  photoDel('stl:' + mine.id);
 }
 function migrate() {
   const v = S.version || 1;
@@ -115,7 +162,26 @@ function migrate() {
     for (const p of S.pieces) { const t = S.types.find(x => x.id === p.type); if (p.status !== 'sold' && !String(p.price || '').trim() && t && t.price) p.price = t.price; }
     if (!S.settings.area) S.settings.area = 'Pioneer';
   }
-  if ((S.version || 1) < 11) { S.version = 11; save(); }
+  if ((S.version || 1) < 12) {
+    // 2.1.9: A6 Rake is new, A2 is Frame, A5 and the wall hanger were redrawn. Any of them you imported yourself gives way to the built-in one.
+    // (A2 and A5 are handled in tidyTemplates, because their old shapes stay with the pieces that used them.)
+    for (const id of ['A6', 'X1']) {
+      const mine = S.templates.find(t => t.id === id); if (!mine) continue;
+      swapMine(mine, id);
+      if (id === 'A6') delete S.printed.A6;   // new shape, not printed yet
+    }
+    for (const id of ['A2.2', 'A5.2', 'A6', 'X1']) {   // imported under a number of your own
+      const b = BUILTIN_TEMPLATES.find(t => t.id === id); if (!b) continue;
+      for (const mine of S.templates.filter(t => !RETIRED.some(o => o.id === t.id) && G.sameShape(t, b))) {
+        S.pieces.forEach(p => { for (const k in p.templates || {}) if (p.templates[k] === mine.id) p.templates[k] = id; });
+        if (S.printed[mine.id] && (id === 'A2.2' || id === 'X1') && !S.printed[id]) S.printed[id] = S.printed[mine.id];
+        delete S.printed[mine.id]; swapMine(mine, id);
+      }
+    }
+    if (S.tplEdits.X1) delete S.tplEdits.X1.inspiration;   // the new hanger comes with its own text
+    S.hiddenTpls = S.hiddenTpls.filter(x => x !== 'X1');
+    S.version = 12; save();
+  }
   GR.on = S.settings.grain !== false;
   S.shop ??= DEFAULT_SHOP.slice();
   S.woods ??= [];
@@ -185,13 +251,28 @@ const swatch = (w, size = 32, r = 9) => `<span class="sw" style="width:${size}px
 const woodRow = (w, extra = '') => `${swatch(w)}<div class="grow"><div class="t">${esc(w.name)}</div><div class="s">${esc(woodSub(w))}</div></div>${extra}`;
 const allWoods = () => [...LIB.map(w => woodById(w.id)), ...S.woods].sort((a, b) => a.name.localeCompare(b.name));
 const shopWoods = () => S.shop.map(woodById).filter(Boolean);
-// Removed built-in templates stay findable by id, so pieces that used them still draw
+// The Catalog. When you bring in a new version of a template it gets an id of its own and says which one it replaces, so only
+// the newest shows, in the same spot. withHidden adds the built-in ones you removed.
 function allTemplates(withHidden) {
-  const custom = new Map(S.templates.map(t => [t.id, t]));
-  const out = BUILTIN_TEMPLATES.filter(t => !custom.has(t.id) && (withHidden || !S.hiddenTpls.includes(t.id))).map(t => ({ ...t, ...(S.tplEdits[t.id] || {}) }));
-  return [...out, ...S.templates];
+  const own = S.templates.filter(t => !t.retired), ids = new Set(own.map(t => t.id)), next = new Map(own.filter(t => t.replaces).map(t => [t.replaces, t]));
+  const newest = t => { for (let i = 0; next.has(t.id) && i < 99; i++) t = next.get(t.id); return t; };
+  const out = [], put = t => { if (!out.includes(t)) out.push(t); };
+  for (const b of BUILTIN_TEMPLATES) {
+    if (ids.has(b.id)) continue;
+    const t = newest(b);
+    if (t !== b) put(t); else if (withHidden || !S.hiddenTpls.includes(b.id)) out.push({ ...b, ...(S.tplEdits[b.id] || {}) });
+  }
+  own.forEach(t => put(newest(t)));
+  return out;
 }
-const tplById = id => allTemplates(true).find(t => t.id === id);
+// Any template a piece was logged with, also one that was removed or replaced since, so the piece still draws
+const tplById = id => allTemplates(true).find(t => t.id === id) || S.templates.find(t => t.id === id) || builtinTpl(id);
+const builtinTpl = id => { const t = BUILTIN_TEMPLATES.find(x => x.id === id) || RETIRED.find(x => x.id === id); return t && { ...t, ...(S.tplEdits[id] || {}) }; };
+const isOldTpl = t => !!t && (!!t.retired || !allTemplates(true).some(x => x.id === t.id));
+// The template a number stands for today. Files are named by number (A5_arm_reverse_steep.stl), and a number can have older versions.
+const currentTpl = code => allTemplates().find(t => t.code === code) || allTemplates(true).find(t => t.code === code);
+const usesOf = id => S.pieces.filter(p => Object.values(p.templates || {}).includes(id));
+const nPieces = n => `${n} logged piece${n === 1 ? '' : 's'}`;
 const typeById = id => S.types.find(t => t.id === id) || { id, name: 'Piece', noun: 'piece', slots: [], join: 'none', build: '', care: '' };
 const liveGroups = () => S.groups.filter(g => !(S.hiddenGroups || []).includes(g.id));
 const groupById = id => S.groups.find(g => g.id === id) || { id, name: id, prefix: '' };
@@ -587,7 +668,11 @@ function pagePayload(p) {
   const pr = promisesOf(p), prs = (pr.wood ? 'n' : '') + (pr.food ? 'f' : ''); if (prs) o.pr = prs;
   if (st.pagePhoto !== false && (p.photos || []).length) o.mp = p.photos[0];
   const ix = id => Math.max(0, p.woods.indexOf(id)).toString(36);
-  if (ts.length && ts.every(x => x.builtin)) { o.tp = ts.map(x => x.code); if (p.angle) o.ag = p.angle; }
+  if (ts.length && ts.every(x => x.d)) {
+    o.tp = ts.map(x => x.id); if (p.angle) o.ag = p.angle;
+    // the page knows the built-in templates; one you imported brings its outline along
+    const own = ts.filter(x => !x.builtin).map(x => ({ id: x.id, group: x.group, w: x.w, h: x.h, d: x.d, hollowD: x.hollowD, joint: x.joint, punches: x.punches, holeDia: x.holeDia })); if (own.length) o.tx = own;
+  }
   const sw = stripW(p); if (sw && new Set(sw).size > 1) o.sw = sw.map(x => +x.toFixed(4));
   if (t.board && p.board) o.bd = { ...BD.pack(p.board, ix), ds: seedOf(p) };   // ds: drawing seed; sd stays the chaos shuffle
   if (t.bowl && p.bowl) {
@@ -598,7 +683,7 @@ function pagePayload(p) {
   }
   return o;
 }
-async function pageHash(p) { const o = pagePayload(p); delete o.ph; delete o.mp; return '#' + b64url(await deflate(JSON.stringify(o))); }   // photos only travel with the short link
+async function pageHash(p) { const o = pagePayload(p); delete o.ph; delete o.mp; if (o.tx) { delete o.tx; delete o.tp; delete o.ag; } return '#' + b64url(await deflate(JSON.stringify(o))); }   // photos and your own outlines only travel with the short link
 async function pageLink(p) {
   const base = (S.settings.pageUrl || '').trim().replace(/#.*$/, ''); if (!base) return null;
   if (ghOn() && p.pubId && p.pubHash === pubHash(p)) return base + '#' + p.pubId;   // short link: the details live on the page
@@ -943,8 +1028,9 @@ async function saveAsset(path, name, mime) {
   try { const r = await fetch(path); if (!r.ok) throw new Error('missing'); saveBytes(new Uint8Array(await r.arrayBuffer()), name, mime); }
   catch (e) { toast('Could not get that file'); }
 }
+const NO_FILE = () => ghOn() ? 'That file hasn’t come over from your other device yet' : 'That file is not stored here';
 async function saveStored(key, name, mime) {   // a file kept in the phone's own storage
-  const u = await photoGet(key); if (!u) return toast('That file is not stored here');
+  const u = await photoGet(key); if (!u) return toast(NO_FILE());
   const b = atob(u.slice(u.indexOf(',') + 1)); saveBytes(Uint8Array.from(b, c => c.charCodeAt(0)), name, mime);
 }
 let stlIndex = null;
@@ -1406,10 +1492,14 @@ VIEWS.pieces = () => {
     if (soldHidden) list = list.filter(p => p.status !== 'sold');
     if (q) list = list.filter(p => q.split(' ').every(w => pieceText(p).includes(w)));
     const nReady = n('available'), banner = nReady && !q && (pieceFilter === 'all' || pieceFilter === 'available') ? `<button class="batch-cta" id="toBatch"><div class="grow"><b>${nReady} finished ${nReady === 1 ? 'piece' : 'pieces'} ready to sell</b><span>Post them all at once, each photo numbered</span></div><span class="go">Batch post</span></button>` : '';
-    $('#plist').innerHTML = banner + list.map(pieceCard).join('') || `<p class="muted" style="margin:30px 4px">${q ? 'Nothing matches that.' : pieceFilter === 'available' ? 'Nothing finished right now.' : pieceFilter === 'building' ? 'Nothing on the bench right now.' : 'Nothing here yet.'}</p>`;
+    const bl = !q && (pieceFilter === 'all' || pieceFilter === 'building') ? blades() : null;
+    const lowline = bl && bl.low && !bl.ordered ? `<div class="lowline"><button class="grow" id="blOpen">${nBlades(bl.left)}${bl.left < bl.bench ? `<span>${bl.bench} ${bl.bench === 1 ? 'knife' : 'knives'} on the bench</span>` : ''}</button><button class="btn small" id="blOrd">Ordered</button></div>` : '';
+    $('#plist').innerHTML = lowline + banner + list.map(pieceCard).join('') || `<p class="muted" style="margin:30px 4px">${q ? 'Nothing matches that.' : pieceFilter === 'available' ? 'Nothing finished right now.' : pieceFilter === 'building' ? 'Nothing on the bench right now.' : 'Nothing here yet.'}</p>`;
     if (soldHidden) $('#plist').insertAdjacentHTML('beforeend', `<div class="list-foot"><span>${soldHidden} sold ${soldHidden === 1 ? 'piece is' : 'pieces are'} in the Gallery</span><button class="btn small" id="showSold">Show sold</button></div>`);
     $('#showSold')?.addEventListener('click', () => { pieceFilter = 'sold'; render(); });
     $('#toBatch')?.addEventListener('click', () => go('batch'));
+    $('#blOpen')?.addEventListener('click', bladesSheet);
+    $('#blOrd')?.addEventListener('click', () => { S.blades.ordered = today(); save(); draw(); toast('Add them in Shop when they come in', { action: 'Undo', onAction: () => { delete S.blades.ordered; save(); render(); } }); });
     $$('.piece', v).forEach(b => b.onclick = () => go('piece', { id: b.dataset.id }));
     fillPhotos($('#plist'));
   };
@@ -1810,6 +1900,47 @@ function setStatus(p, s) {
   if (s !== 'sold' && was === 'sold') { p.storyLocked = false; }
   save(); autoPublish(8000); render();
   if (s === 'available' && was === 'building' && !p.printed) askPrint(p);
+  if (was === 'building') { const m = bladeNote(p); if (m) toast(m); }
+}
+/* ---------- Blades on hand ---------- */
+// You enter a count. From there the number is worked out, not tallied: your count, less the knives finished since. So undoing,
+// deleting or syncing a knife can't throw it off. Knives that were already finished when you counted are remembered by id.
+const bladeDone = p => p.type === 'knife' && p.status !== 'building';
+function blades() {
+  const b = S.blades; if (!b) return null;
+  const had = new Set(b.done), left = Math.max(0, b.n - S.pieces.filter(p => bladeDone(p) && !had.has(p.id)).length), bench = S.pieces.filter(p => p.type === 'knife' && p.status === 'building').length;
+  return { left, bench, warn: b.low, ordered: b.ordered || '', low: left <= b.low || left < bench };   // low too when there are more knives on the bench than blades to put in them
+}
+const nBlades = n => n ? `${n} blade${n === 1 ? '' : 's'} left` : 'No blades left';
+// What to add to the message when a knife is finished
+const bladeNote = p => { const b = bladeDone(p) && blades(); return b && b.low && !b.ordered ? nBlades(b.left) + ', time to order more' : ''; };
+function bladesSheet() {
+  const b = blades(), first = !b; let n = b ? b.left : 0, low = b ? b.warn : 5, ordered = !!(b && b.ordered);
+  openSheet(`<h2>${first ? 'How many blades do you have?' : 'Blades on hand'}</h2>
+    <p class="note" style="margin:-8px 2px 14px">Each knife you finish takes one off.</p>
+    <div class="stepper count" id="blN"><button data-d="-1" aria-label="One less">−</button><input id="bln" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Blades on hand" value="${first ? '' : n}" placeholder="0"><button data-d="1" aria-label="One more">+</button></div>
+    <div class="row addn" id="blA">${[5, 10, 25, 50].map(k => `<button class="btn small" data-a="${k}" aria-label="Add ${k}">+${k}</button>`).join('')}</div>
+    <label class="f">Warn me at</label>
+    <div class="stepper" id="blL"><button data-d="-1" aria-label="Warn later">−</button><div class="sv"><b></b><span></span></div><button data-d="1" aria-label="Warn sooner">+</button></div>
+    ${first ? '' : `<button class="swrow" id="blO" style="margin-top:8px"><div class="grow"><div class="t">More are on the way</div><div class="s">No more warnings until you add them</div></div><span class="switch ${ordered ? 'on' : ''}"><i></i></span></button>`}
+    <button class="btn primary wide" id="blS" style="margin-top:14px">Save</button>`);
+  const inp = $('#bln'), put = v => { n = Math.max(0, Math.min(9999, v)); inp.value = n; };
+  const drawLow = () => { $('#blL b').textContent = low; $('#blL span').textContent = `blade${low === 1 ? '' : 's'} left`; }; drawLow();
+  inp.oninput = () => { inp.value = inp.value.replace(/\D/g, ''); n = parseInt(inp.value) || 0; };
+  inp.onfocus = () => inp.select();
+  inp.onkeydown = e => { if (e.key === 'Enter') $('#blS').click(); };
+  $$('#blN [data-d]').forEach(x => x.onclick = () => put(n + +x.dataset.d));
+  $$('#blA [data-a]').forEach(x => x.onclick = () => put(n + +x.dataset.a));
+  $$('#blL [data-d]').forEach(x => x.onclick = () => { low = Math.max(0, Math.min(99, low + +x.dataset.d)); drawLow(); });
+  $('#blO')?.addEventListener('click', () => { ordered = !ordered; $('#blO .switch').classList.toggle('on', ordered); });
+  $('#blS').onclick = () => {
+    if (first && !inp.value) { inp.focus(); return toast('Enter how many you have'); }
+    const more = b && n > b.left;   // they came in
+    S.blades = { n, low, done: S.pieces.filter(bladeDone).map(p => p.id) };
+    if (ordered && !more) S.blades.ordered = (b && b.ordered) || today();
+    save(); closeSheet(); render(); toast(first ? 'Bench is counting your blades' : nBlades(n));
+  };
+  if (first) setTimeout(() => inp.focus(), 60);
 }
 // One photo, big, with the ways to rearrange it. The first photo is the main one: it leads the list, gallery, listing and story page.
 function photoArrange(list, i, o = {}) {
@@ -1839,7 +1970,7 @@ function markSoldSheet(p) {
     p.soldTo = $('#sto').value.trim(); p.price = $('#spr').value.trim(); p.soldDate = $('#sdt').value || today(); p.doneDate ||= p.soldDate;
     // the buyer's story stays as it is now, even if Bench words stories differently later
     if (!p.storyEdited) { p.story = genStory(p); p.storyLocked = true; }
-    p.status = 'sold'; save(); autoPublish(8000); closeSheet(); render(); toast(`No. ${pad(p.no)} sold`);
+    const low = p.status === 'building'; p.status = 'sold'; save(); autoPublish(8000); closeSheet(); render(); toast([`No. ${pad(p.no)} sold`, low && bladeNote(p)].filter(Boolean).join('. '));
   };
 }
 // Same design, woods and template; new number, no photos, back to Building
@@ -2342,9 +2473,10 @@ VIEWS.editPiece = ({ id }, frame) => {
   };
   if ($('#slots')) {
     $('#slots').innerHTML = type.slots.map((s, si) => {
-      const tpls = allTemplates().filter(t => t.group === s.group);
+      const tpls = allTemplates().filter(t => t.group === s.group), was = tplById(p.templates[s.name]);
+      if (isOldTpl(was)) tpls.push(was);   // logged with an older shape: it stays picked until you choose another
       return `<label class="f" style="${si ? '' : 'margin-top:0'}">${esc(s.name)}</label><div class="filters" data-slot="${si}">${tpls.map(t => `<button class="tpl ${p.templates[s.name] === t.id ? 'sel' : ''}" data-tp="${t.id}">
-          <div class="pv" style="height:70px">${tplArt(t, p.woods, p.widths, true, colsValid(p) ? p.cols : null)}</div><div class="code">${esc(t.code)}</div><div class="tn">${esc(t.name)}</div></button>`).join('') || '<span class="muted small">Nothing in this section yet. Add templates in the Catalog.</span>'}</div>${s.group === 'kitchen-head' ? `<p class="note svnote" data-sv="${si}" hidden></p>` : ''}`;
+          <div class="pv" style="height:70px">${tplArt(t, p.woods, p.widths, true, colsValid(p) ? p.cols : null)}</div><div class="code">${esc(t.code)}</div><div class="tn">${esc(t.name)}${isOldTpl(t) ? ' (old)' : ''}</div></button>`).join('') || '<span class="muted small">Nothing in this section yet. Add templates in the Catalog.</span>'}</div>${s.group === 'kitchen-head' ? `<p class="note svnote" data-sv="${si}" hidden></p>` : ''}`;
     }).join('');
     // Once the head is picked, say which side view goes on the edge of the blank
     const svNotes = () => $$('[data-sv]', v).forEach(n => { const sv = sideViewOf(tplById(p.templates[type.slots[+n.dataset.sv].name])); n.hidden = !sv; n.innerHTML = sv ? `Side view <b>${esc(sv.code)}</b>, ${esc(sv.name.toLowerCase())}` : ''; });
@@ -2405,6 +2537,7 @@ VIEWS.editPiece = ({ id }, frame) => {
     if (i < 0) { stack.push({ view: 'piece', params: { id: p.id } }); toast(`Logged No. ${pad(p.no)}`); }
     render(true); scrollTo(0, 0);
     if (p.status === 'available' && was === 'building' && !p.printed) askPrint(p);
+    if (p.status !== 'building' && was === 'building') { const m = bladeNote(p); if (m) toast(i < 0 ? `Logged No. ${pad(p.no)}. ${m}` : m); }
   };
   $('#delP', v)?.addEventListener('click', () => confirmSheet(`Delete No. ${pad(p.no)}?`, 'Delete', () => {
     const at = S.pieces.findIndex(x => x.id === p.id), gone = S.pieces[at];
@@ -2488,29 +2621,61 @@ function projectMenu(q) {
   actionSheet(projTitle(q), [['Open', () => go('project', { id: q.id })],
     ['Delete', () => confirmSheet(`Delete ${projTitle(q)}?`, 'Delete', () => { q.photos.forEach(photoDel); S.projects = S.projects.filter(x => x !== q); save(); render(); }), true]]);
 }
-function removeTplNow(t) {
-  const id = t.id, uses = S.pieces.filter(p => Object.values(p.templates || {}).includes(id));
+// Look at the Catalog before a change, make the change, then say what happened with one Undo that puts all of it back
+const catalogSnap = () => ({ t: clone(S.templates), h: [...S.hiddenTpls], p: { ...S.printed }, g: [...S.hiddenGroups] });
+const dropSTLs = list => list.forEach(t => S.templates.some(x => x.id === t.id) || photoDel('stl:' + t.id));   // files of templates that are really gone
+function catalogToast(msg, was, onUndo = render) {
+  toast(msg, { action: 'Undo', onTimeout: () => dropSTLs(was.t),
+    onAction: () => { const now = S.templates; S.templates = was.t; S.hiddenTpls = was.h; S.printed = was.p; S.hiddenGroups = was.g; save(); dropSTLs(now); onUndo(); } });
+}
+// One of your own leaves the Catalog. Pieces logged with it keep it, out of sight.
+function retireOwn(t) {
+  const own = S.templates.find(x => x.id === t.id); if (!own) return;
+  if (usesOf(own.id).length && !BUILTIN_TEMPLATES.some(b => b.id === own.id)) own.retired = true; else S.templates = S.templates.filter(x => x !== own);
+  delete S.printed[own.id];
+}
+// Takes a number out of the Catalog, with every version of it. A built-in one goes to the Removed list.
+function dropTpl(t) {
+  for (let id = t.id, i = 0; id && i < 99; i++) {
+    const own = S.templates.find(x => x.id === id && !x.retired), builtin = BUILTIN_TEMPLATES.some(x => x.id === id);
+    if (own) retireOwn(own);
+    if (builtin) { delete S.printed[id]; if (!S.hiddenTpls.includes(id)) S.hiddenTpls.push(id); break; }
+    id = own && own.replaces;
+  }
+}
+function removeTplNow(t, after) {
+  const n = usesOf(t.id).length, builtin = BUILTIN_TEMPLATES.some(x => x.id === t.id);
   confirmSheet(`Remove ${t.code} ${t.name}?`, 'Remove', () => {
-    const builtin = BUILTIN_TEMPLATES.some(x => x.id === id), custom = S.templates.find(x => x.id === id), printed = S.printed[id];
-    S.templates = S.templates.filter(x => x.id !== id); delete S.printed[id];
-    if (builtin && !S.hiddenTpls.includes(id)) S.hiddenTpls.push(id);
-    save(); render();
-    toast(`Removed ${t.code}`, { action: 'Undo', onAction: () => { if (custom) S.templates.push(custom); S.hiddenTpls = S.hiddenTpls.filter(x => x !== id); if (printed) S.printed[id] = printed; save(); render(); } });
-  }, uses.length ? `${uses.length} logged piece${uses.length > 1 ? 's use' : ' uses'} it; they keep their drawing.` : 'You can undo this right after.');
+    const was = catalogSnap(); dropTpl(t); save(); (after || render)(); catalogToast(`Removed ${t.code}`, was);
+  }, n ? `${nPieces(n)} ${n > 1 ? 'use' : 'uses'} it; they keep their drawing.` : after && builtin ? 'You can bring it back from the bottom of the Catalog.' : 'You can undo this right after.');
+}
+// Newer versions step out until this one is the current one again
+function backTo(id) {
+  const old = tplById(id), out = []; let t = old && currentTpl(old.code);
+  while (t && t.id !== id) { out.push(t); t = t.replaces && tplById(t.replaces); }
+  if (t) out.forEach(retireOwn); return !!t;
+}
+// The version before this one takes its place again
+function goBackTpl(t, after) {
+  const prev = tplById(t.replaces), n = usesOf(t.id).length; if (!prev) return;
+  confirmSheet(`Go back to the earlier ${t.code}?`, 'Go back', () => {
+    const was = catalogSnap(); backTo(prev.id); save(); after ? after(prev.id) : render(); catalogToast(`${t.code} is the earlier version again`, was, after && (() => after(t.id)));
+  }, n ? `${nPieces(n)} already ${n > 1 ? 'use' : 'uses'} the new one; they keep their drawing.` : 'No piece uses the new one yet.');
 }
 async function tplMenu(t) {
   if (!t) return;
-  const ix = await stlLoad(), file = ix[t.id] || t.stlName;
+  const ix = await stlLoad(), file = stlFile(t, ix);
   actionSheet(`${t.code} ${t.name}`, [
     ['Open', () => go('template', { id: t.id })],
     file && ['View in 3D', () => openTpl3D(t.id)],
     [S.printed[t.id] ? 'Mark as not printed' : 'Mark as printed', () => { if (S.printed[t.id]) delete S.printed[t.id]; else S.printed[t.id] = today(); save(); render(); }],
-    file && ['Download STL', () => ix[t.id] ? saveAsset('stl/' + file, file, 'model/stl') : saveStored('stl:' + t.id, file, 'model/stl')],
+    file && ['Download STL', () => getSTL(t)],
     ['Rename', () => askText('Rename', t.name, v => { editTpl(t, { name: v }); render(); })],
     ['Move to another section', () => {
       openSheet(`<h2>Move ${esc(t.code)}</h2><div class="card flush">${liveGroups().map(g => `<button class="listrow" data-mg="${g.id}"><div class="grow"><div class="t">${esc(g.name)}${g.id === t.group ? ' ✓' : ''}</div></div></button>`).join('')}</div>`);
       $$('#sheetCard [data-mg]').forEach(b => b.onclick = () => { closeSheet(); editTpl(t, { group: b.dataset.mg }); catGroup = b.dataset.mg; render(); toast(`Moved to ${groupById(b.dataset.mg).name}`); });
     }],
+    t.replaces && tplById(t.replaces) && ['Go back to the earlier version', () => goBackTpl(t)],
     ['Remove', () => removeTplNow(t), true]
   ]);
 }
@@ -2525,11 +2690,8 @@ function groupMenu(g) {
 function removeGroupNow(g) {
   const inG = allTemplates().filter(t => t.group === g.id);
   confirmSheet(`Remove ${g.name}?`, 'Remove', () => {
-    const customs = S.templates.filter(t => t.group === g.id), hidBefore = [...S.hiddenTpls], printed = Object.fromEntries(inG.filter(t => S.printed[t.id]).map(t => [t.id, S.printed[t.id]]));
-    S.templates = S.templates.filter(t => t.group !== g.id);
-    inG.forEach(t => { if (BUILTIN_TEMPLATES.some(x => x.id === t.id) && !S.hiddenTpls.includes(t.id)) S.hiddenTpls.push(t.id); delete S.printed[t.id]; });
-    S.hiddenGroups.push(g.id); save(); render();
-    toast(`Removed ${g.name}`, { action: 'Undo', onAction: () => { S.templates.push(...customs); S.hiddenTpls = hidBefore; Object.assign(S.printed, printed); S.hiddenGroups = S.hiddenGroups.filter(x => x !== g.id); catGroup = g.id; save(); render(); } });
+    const was = catalogSnap(); inG.forEach(dropTpl); S.hiddenGroups.push(g.id); save(); render();
+    catalogToast(`Removed ${g.name}`, was, () => { catGroup = g.id; render(); });
   }, inG.length ? `Its ${inG.length} template${inG.length > 1 ? 's go' : ' goes'} with it. You can undo this right after, or bring the section back later.` : 'You can bring it back later.');
 }
 function sectionsSheet() {
@@ -2623,7 +2785,7 @@ VIEWS.catalog = () => {
   $('#hidT', v)?.addEventListener('click', () => {
     const list = BUILTIN_TEMPLATES.filter(t => S.hiddenTpls.includes(t.id)).map(t => tplById(t.id));
     openSheet(`<h2>Removed templates</h2><div class="card flush">${list.map(t => `<div class="listrow"><div style="width:56px;height:56px;display:grid;place-items:center;flex:none">${tplArt(t, S.previewWoods)}</div><div class="grow"><div class="t">${esc(t.code)}, ${esc(t.name)}</div><div class="s">${esc(groupById(t.group).name)}</div></div><button class="btn small tonal" data-un="${t.id}">Bring back</button></div>`).join('')}</div>`);
-    $$('[data-un]').forEach(b => b.onclick = () => { S.hiddenTpls = S.hiddenTpls.filter(x => x !== b.dataset.un); save(); toast(`${b.dataset.un} is back`); if (!S.hiddenTpls.length) closeSheet(); render(); if (S.hiddenTpls.length) $('#hidT').click(); });
+    $$('[data-un]').forEach(b => b.onclick = () => { S.hiddenTpls = S.hiddenTpls.filter(x => x !== b.dataset.un); save(); toast(`${tplById(b.dataset.un).code} is back`); if (!S.hiddenTpls.length) closeSheet(); render(); if (S.hiddenTpls.length) $('#hidT').click(); });
   });
   $$('[data-g]', v).forEach(b => b.onclick = () => { catGroup = b.dataset.g; render(); });
   $('#addSec', v).onclick = () => sectionsSheet();
@@ -2644,8 +2806,9 @@ VIEWS.catalog = () => {
     $('#pwok').onclick = () => { if (list.length) S.previewWoods = list; save(); closeSheet(); render(); };
   };
   $('#addTpl').onclick = () => {
-    openSheet(`<h2>Add templates</h2><p class="note" style="margin-top:-8px">Pick the STL files you print your templates from. Bench reads each outline, dovetail and punch mark, and takes the number and name from the file name (like KJ1_jar_scraper_round.stl).</p>
-      <button class="btn primary wide" id="aStl" style="margin-top:14px">Choose STL files</button><button class="btn wide" id="aSvg" style="margin-top:10px">Choose an SVG instead</button>`);
+    openSheet(`<h2>Add templates</h2><p class="note" style="margin-top:-8px">Pick your STL files, or the whole zip. Bench reads each outline, dovetail and punch mark, and takes the number and name from the file name (like KJ1_jar_scraper_round.stl).</p>
+      <p class="note">A number you already have becomes the new version of it. Pieces you’ve logged keep the old shape.</p>
+      <button class="btn primary wide" id="aStl" style="margin-top:14px">Choose STL files or a zip</button><button class="btn wide" id="aSvg" style="margin-top:10px">Choose an SVG instead</button>`);
     $('#aStl').onclick = () => { closeSheet(); importSTLs(); };
     $('#aSvg').onclick = () => { closeSheet(); addSvgTemplate(); };
   };
@@ -2657,7 +2820,7 @@ function editTpl(t, patch) {
   save();
 }
 // Side views go by the head: KB2 is traced with KV1 on its edge, and so on (SIDE_VIEW_FOR)
-const sideViewOf = t => { const c = t && SIDE_VIEW_FOR[t.code]; return c ? tplById(c) || null : null; };
+const sideViewOf = t => { const c = t && SIDE_VIEW_FOR[t.code]; return c ? currentTpl(c) || null : null; };
 const headsFor = kv => allTemplates().filter(t => SIDE_VIEW_FOR[t.code] === kv.code);
 const in16 = mm => fracHTML(Math.max(1, Math.round(mm / 25.4 * 16)) / 16);
 // A plate's real length × width. Arms and side views sit diagonally on the print bed, so measure along the plate.
@@ -2669,13 +2832,16 @@ const tplSize = t => {
 const sizeHTML = t => tplSize(t).map(in16).join(' × ');
 
 /* ---------- A template's STL in 3D ---------- */
+const ownTpl = t => S.templates.some(x => x.id === t.id);
+const stlFile = (t, ix) => (t && (ownTpl(t) ? t.stlName : ix[t.id])) || '';   // one you imported has your file behind it, the others the app's
+const getSTL = async t => { const f = stlFile(t, await stlLoad()); return ownTpl(t) ? saveStored('stl:' + t.id, f, 'model/stl') : saveAsset('stl/' + f, f, 'model/stl'); };
 async function stlBytes(t) {
   const ix = await stlLoad();
-  try { if (ix[t.id]) { const r = await fetch('stl/' + ix[t.id]); if (r.ok) return await r.arrayBuffer(); } } catch (e) {}
+  if (!ownTpl(t)) { try { const r = await fetch('stl/' + ix[t.id]); if (r.ok) return await r.arrayBuffer(); } catch (e) {} return null; }
   const u = await photoGet('stl:' + t.id); if (!u) return null;
   const b = atob(u.slice(u.indexOf(',') + 1)); return Uint8Array.from(b, c => c.charCodeAt(0)).buffer;
 }
-const hasSTL = (t, ix) => !!(t && (ix[t.id] || t.stlName));
+const hasSTL = (t, ix) => !!stlFile(t, ix);
 let v3seq = 0;
 // Opens one template in 3D. The arrows step through the rest of its Catalog section without closing,
 // and the page underneath follows along, so closing lands on the template you were looking at.
@@ -2687,7 +2853,7 @@ async function openTpl3D(id) {
   const show = async first => {
     const my = ++v3seq, t = tplById(list[at]), buf = await stlBytes(t);
     if (my !== v3seq || (!first && !V3.isOpen())) return;
-    if (!buf) return toast('Could not open that STL');
+    if (!buf) return toast(ownTpl(t) ? NO_FILE() : 'Could not open that STL');
     let m; try { m = V3.stl(buf, t.printColor || FIL_DEFAULT); } catch (e) { return toast('Could not read that STL'); }
     const color = t.printColor || FIL_DEFAULT, fil = (FILAMENTS.find(c => c[0] === color) || ['', ''])[1];
     const title = `${esc(t.code)} ${esc(t.name)}`;
@@ -2705,13 +2871,14 @@ VIEWS.template = ({ id }) => {
   const delBtn = `<button class="icon" id="delT" aria-label="Remove">${ICON.trash}</button>`;
   setTop(`${t.code} ${t.name}`, delBtn);
   const v = $('#view'), woods = [...S.previewWoods];
-  const uses = S.pieces.filter(p => Object.values(p.templates || {}).includes(id));
+  const uses = usesOf(id), prev = t.replaces && !isOldTpl(t) ? tplById(t.replaces) : null, nPrev = prev ? usesOf(prev.id).length : 0;
   const isHead = t.group === 'kitchen-head', guide = guideFor(t);
   const sv = sideViewOf(t), heads = t.group === 'side-view' ? headsFor(t) : [];
   const pairRow = (x, sub) => `<button class="tpair" data-pt="${esc(x.id)}"><div class="pv">${tplArt(x, woods)}</div><div class="grow"><div class="t">${esc(x.code)} ${esc(x.name)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div><span class="chev">${ICON.chev}</span></button>`;
   v.innerHTML = `<div class="preview bar" id="bigbox"><div class="pvart" id="big">${tplArt(t, woods)}</div><div class="pvbar"><span class="pvtag">${sizeHTML(t)}</span><span class="tools"><button class="mini" id="t3d" hidden>${ICON.cube}3D</button></span></div></div>
     ${sv ? `<div class="tray"><div class="tray-h">Side view</div>${pairRow(sv, 'Trace it on the edge of the blank')}</div>` : ''}
     ${heads.length ? `<div class="tray"><div class="tray-h">Goes with these heads<span class="small muted">Any handle fits</span></div>${heads.map(h => pairRow(h, (S.kinds.find(k => k.id === h.kind) || {}).name || '')).join('')}</div>` : ''}
+    ${prev ? `<div class="tray"><div class="tray-h">Earlier version<span class="small muted">${nPrev ? `${nPieces(nPrev)} ${nPrev > 1 ? 'use' : 'uses'} it` : 'Not used in a piece'}</span></div><button class="tpair" id="tback"><div class="pv">${tplArt(prev, woods)}</div><div class="grow"><div class="t">${esc(prev.code)} ${esc(prev.name)}</div><div class="s">Go back to this one</div></div><span class="chev">${ICON.chev}</span></button></div>` : ''}
     <div class="tray"><button class="swrow" id="prt" style="padding:4px 2px"><div class="grow"><div class="t">Printed</div><div class="s">${S.printed[id] ? 'Printed ' + esc(new Date(S.printed[id] + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'Not printed yet'}</div></div><span class="switch ${S.printed[id] ? 'on' : ''}"><i></i></span></button></div>
     ${guide ? `<div class="tray"><div class="tray-h">How to use</div>${guide.print ? `<p class="gprint"><b>Print:</b> ${esc(guide.print)}</p>` : ''}${guide.steps.length ? `<ol class="gsteps">${guide.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${guide.tip ? `<p class="note" style="margin:8px 0 0">${esc(guide.tip)}</p>` : ''}${guide.img ? `<figure class="gfig"><img id="gimg" src="${guide.img}" alt=""><figcaption>${esc(guide.caption || '')}</figcaption></figure>` : ''}${guide.untested && !S.printed[id] ? '<p class="note" style="margin:8px 0 0">Not test-printed yet. Flip Printed on once you have.</p>' : ''}</div>` : ''}
     <div class="tray" id="stlTray" hidden><button class="swrow" id="stlGet" style="padding:4px 2px"><div class="grow"><div class="t">Download STL</div><div class="s" id="stlName"></div></div><span class="chev">${ICON.chev || '›'}</span></button></div>
@@ -2734,8 +2901,8 @@ VIEWS.template = ({ id }) => {
   } else woodPicker($('#tw'), woods, () => { $('#big').innerHTML = tplArt(t, woods); });
   $$('[data-pm]', v).forEach(b => b.onclick = () => { editTpl(t, { print: b.dataset.pm === '1' }); render(); });
   stlLoad().then(ix => {
-    const f = ix[id] || t.stlName; if (!f || !$('#stlTray')) return; $('#stlTray').hidden = false; $('#stlName').textContent = f;
-    $('#stlGet').onclick = () => ix[id] ? saveAsset('stl/' + f, f, 'model/stl') : saveStored('stl:' + id, f, 'model/stl');
+    const f = stlFile(t, ix); if (!f || !$('#stlTray')) return; $('#stlTray').hidden = false; $('#stlName').textContent = f;
+    $('#stlGet').onclick = () => getSTL(t);
     $('#t3d').hidden = false; $('#t3d').onclick = () => openTpl3D(id);
     $('#big').classList.add('tap'); $('#big').onclick = () => openTpl3D(id);
   });
@@ -2750,13 +2917,8 @@ VIEWS.template = ({ id }) => {
     editTpl(t, { kind: $('#tkind').value });
   });
   $$('[data-id]', v).forEach(b => b.onclick = () => go('piece', { id: b.dataset.id }));
-  const bindDel = () => $('#delT').onclick = () => confirmSheet(`Remove ${t.code} ${t.name}?`, 'Remove', () => {
-    const builtin = BUILTIN_TEMPLATES.some(x => x.id === id), custom = S.templates.find(x => x.id === id), printed = S.printed[id];
-    S.templates = S.templates.filter(x => x.id !== id); delete S.printed[id];
-    if (builtin && !S.hiddenTpls.includes(id)) S.hiddenTpls.push(id);
-    save(); back();
-    toast(`Removed ${t.code}`, { action: 'Undo', onAction: () => { if (custom) S.templates.push(custom); S.hiddenTpls = S.hiddenTpls.filter(x => x !== id); if (printed) S.printed[id] = printed; save(); render(); } });
-  }, uses.length ? `${uses.length} logged piece${uses.length > 1 ? 's use' : ' uses'} it; they keep their drawing.` : BUILTIN_TEMPLATES.some(x => x.id === id) ? 'You can bring it back from the bottom of the Catalog.' : '');
+  const bindDel = () => $('#delT').onclick = () => removeTplNow(tplById(id), back);
+  $('#tback')?.addEventListener('click', () => goBackTpl(t, to => { const top = stack[stack.length - 1]; if (top.view === 'template') stack[stack.length - 1] = { view: 'template', params: { id: to } }; render(); }));
   bindDel();
 };
 function newKindSheet(onDone, preset = '') {
@@ -2817,61 +2979,139 @@ function guessKind(name) {
   if (/paddle/.test(n)) return 'dough paddle';
   return 'spoon';
 }
-async function importSTLs() {
-  const files = await pickFiles('.stl,model/stl,application/sla,application/octet-stream', true);
-  if (!files.length) return;
-  openSheet(`<div class="loading">${spinner()}Reading ${files.length} file${files.length > 1 ? 's' : ''}…</div>`);
-  await new Promise(r => setTimeout(r, 30));
-  const items = [];
-  for (const f of files) {
+// Opens a zip in the app: every file's name, and a way to unpack it
+function zipFiles(buf) {
+  const v = new DataView(buf), u = new Uint8Array(buf); let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Not a zip');
+  const out = []; let o = v.getUint32(e + 16, true);
+  for (let i = v.getUint16(e + 10, true); i > 0 && v.getUint32(o, true) === 0x02014b50; i--) {
+    const method = v.getUint16(o + 10, true), size = v.getUint32(o + 20, true), nl = v.getUint16(o + 28, true), at = v.getUint32(o + 42, true), path = new TextDecoder().decode(u.subarray(o + 46, o + 46 + nl));
+    out.push({ path, name: path.split('/').pop(), read: async () => {
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = u.slice(from, from + size);
+      return method === 0 ? raw.buffer : new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    } });
+    o += 46 + nl + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
+  }
+  return out.filter(f => f.name && !/^\._|^__MACOSX/.test(f.name) && !f.path.startsWith('__MACOSX'));
+}
+// The story text that comes with a template set, one line each: "A6 Rake (arm): In hot rods, rake is the stance…"
+const readNotes = text => Object.fromEntries([...String(text).matchAll(/^\s*([A-Z]+\d+[A-Z]?)\b[^:(\n]{0,60}(?:\([^)\n]*\))?\s*:\s+(\S.*?)\s*$/gm)].map(m => [m[1], m[2]]));
+// What you picked, as a list of STL files plus any story text. A set with Clean and Branded folders gives its Clean ones.
+async function templateFiles(picked) {
+  const files = [], notes = {}; let txt = false;
+  for (const f of picked) {
     try {
-      const buf = await readBuf(f), t = G.fromSTL(buf), nm = G.nameFromFile(f.name);
+      if (/\.zip$/i.test(f.name)) {
+        const all = zipFiles(await readBuf(f)); let stl = all.filter(x => /\.stl$/i.test(x.name));
+        const clean = stl.filter(x => /(^|\/)clean\//i.test(x.path)); stl = clean.length ? clean : stl.filter(x => !/(^|\/)branded\//i.test(x.path));
+        for (const x of all) if (/inspiration.*\.txt$/i.test(x.name)) Object.assign(notes, readNotes(new TextDecoder().decode(await x.read())));
+        if (!stl.length) toast(`No STL files in ${f.name}`); files.push(...stl);
+      } else if (/\.txt$/i.test(f.name)) { txt = true; Object.assign(notes, readNotes(await readText(f))); }
+      else files.push({ name: f.name, read: () => readBuf(f) });
+    } catch (e) { toast(/\.zip$/i.test(f.name) ? "Couldn't open that zip. Unzip it and pick the STL files inside." : `Couldn't open ${f.name}`); }
+  }
+  if (txt && !files.length) toast('That’s the story text. Pick the STL files along with it.');
+  return { files, notes };
+}
+// The shapes a number had before the one it has now
+function earlierOf(code) { const out = RETIRED.filter(t => t.code === code); for (let t = currentTpl(code); t && t.replaces;) { t = tplById(t.replaces); if (t) out.push(t); } return out; }
+// Puts a new template in the catalog. If its number is taken, it becomes the new version of that one and the old shape stays with its pieces.
+function placeTemplate(t) {
+  const cur = currentTpl(t.code), had = S.templates.find(x => x.retired && x.code === t.code && G.sameShape(x, t));   // you went back from this one before: it returns to the pieces that use it
+  t.id = had ? had.id : !cur && !tplById(t.code) ? t.code : `${t.code}.${uid()}`;
+  if (cur) {
+    t.replaces = cur.id; S.hiddenTpls = S.hiddenTpls.filter(x => x !== cur.id);
+    ['notes', 'printColor', 'print'].forEach(k => { if (cur[k] !== undefined && t[k] === undefined) t[k] = cur[k]; });
+  }
+  S.templates = S.templates.filter(x => x !== had); S.templates.push(t); return cur;
+}
+async function importSTLs() {
+  const picked = await pickFiles('.stl,.zip,.txt,model/stl,application/sla,application/zip,application/octet-stream', true);
+  if (!picked.length) return;
+  openSheet(`<div class="loading">${spinner()}<span id="imN">Opening…</span></div>`);
+  const breathe = () => new Promise(r => setTimeout(r, 0)); await breathe();
+  const { files, notes } = await templateFiles(picked), ix = await stlLoad(), items = [], taken = new Set([...BUILTIN_TEMPLATES, ...S.templates].map(t => t.code));
+  const nextT = () => { let n = 1; while (taken.has('T' + n)) n++; taken.add('T' + n); return 'T' + n; };
+  for (const [i, f] of files.entries()) {
+    if ($('#imN')) $('#imN').textContent = files.length > 1 ? `Reading ${i + 1} of ${files.length}…` : `Reading ${f.name}…`; await breathe();
+    try {
+      const buf = await f.read(), t = G.fromSTL(buf), nm = G.nameFromFile(f.name);
       if (!t.d || t.w < 5) throw new Error('empty');
-      const code = nm.code || ('T' + (S.templates.length + items.length + 1));
-      const group = guessGroup(code, t.joint);
-      items.push({ _buf: buf, ...t, id: code, code, name: nm.name, group, print: group === 'shop-extras' || undefined, kind: group === 'kitchen-head' ? guessKind(nm.name) : undefined, inspiration: '', builtin: false, holeDia: /porthole/i.test(f.name) ? 28.575 : 19.05, file: f.name });
+      items.push({ ...t, _buf: buf, _name: nm.name, code: nm.code || nextT(), builtin: false, holeDia: /porthole/i.test(f.name) ? 28.575 : 19.05, file: f.name });
     } catch (e) { toast(`Couldn't read ${f.name}`); }
   }
+  if (!items.length) return closeSheet();
   // Leave out anything that is already in the catalog (removed templates count), or repeated in this batch
   const skipped = [], fresh = [], known = allTemplates(true);
   for (const t of items) {
-    const same = known.find(x => G.sameShape(t, x)) || fresh.find(x => G.sameShape(t, x));
-    if (same) skipped.push(`${t.file} is the same shape as ${same.code}${S.hiddenTpls.includes(same.id) ? ' (in your Removed list)' : ''}`); else fresh.push(t);
+    const same = known.find(x => G.sameShape(t, x)) || fresh.find(x => G.sameShape(t, x)); t.old = same ? null : earlierOf(t.code).find(x => G.sameShape(t, x));
+    if (same) skipped.push(`${t.file} is the same shape as ${same.code}${S.hiddenTpls.includes(same.id) ? ' (in your Removed list)' : ''}`);
+    else if (t.old && items.length > 1) skipped.push(`${t.file} is an older ${t.code} than the one you have`);   // a whole set saved a while ago. Pick that one file alone to use it again.
+    else fresh.push(t);
   }
-  items.length = 0; items.push(...fresh);
-  if (!items.length) { return openSheet(`<h2>Already in your catalog</h2><p class="muted">Nothing new to add. ${skipped.length > 1 ? 'All ' + skipped.length + ' files match templates you already have.' : 'That file matches a template you already have.'}</p><div class="card flush">${skipped.map(s => `<div class="listrow small">${esc(s)}</div>`).join('')}</div><button class="btn wide" id="dupOk" style="margin-top:14px">OK</button>`), $('#dupOk').onclick = () => closeSheet(); }
+  if (!fresh.length) { openSheet(`<h2>Already in your catalog</h2><p class="muted">Nothing new to add. ${skipped.length > 1 ? 'You have all ' + skipped.length + ' of these, or a newer version.' : 'That file matches a template you already have.'}</p>${skipped.length <= 8 ? `<div class="card flush">${skipped.map(x => `<div class="listrow small">${esc(x)}</div>`).join('')}</div>` : ''}<button class="btn wide" id="dupOk" style="margin-top:14px">OK</button>`); $('#dupOk').onclick = () => closeSheet(); return; }
+  // Is this a new version of one you have, or a new design under its number? The name in the file tells.
+  const words = x => norm(String(x).replace(/([a-z])(\d)/gi, '$1 $2')).split(' '), within = (a, b) => a.every(w => b.includes(w));
+  const settle = t => {
+    if (t.old && t.old.code !== t.code) t.old = null;
+    const cur = t.cur = currentTpl(t.code), was = cur && stlFile(cur, ix), o = t.old;
+    const same = t.same = !!cur && ((!!was && G.nameFromFile(was).name === t._name) || within(words(cur.name), words(t._name)) || within(words(t._name), words(cur.name)));
+    t.name = o ? o.name : same ? cur.name : t._name; t.group = cur ? cur.group : guessGroup(t.code, t.joint);
+    t.kind = cur && cur.kind || (t.group === 'kitchen-head' ? guessKind(t._name) : undefined);
+    if (same && cur.holeDia) t.holeDia = cur.holeDia;
+    const own = same && (S.tplEdits[cur.id] || {}).inspiration, now = same ? cur.inspiration || '' : '', set = own ? '' : notes[t.code];   // story text you wrote yourself stays
+    t.inspiration = (o && o.inspiration) || set || now;
+    t.ask = !o && (set ? set !== now : !now && !['shop-extras', 'side-view'].includes(t.group));   // only ask for story text when there is some to check or none yet
+    Object.assign(t, t.typed);   // what you typed yourself stays when you change the number
+  };
+  fresh.forEach(settle);
+  let printed = false;
   const optsG = sel => liveGroups().map(g => `<option value="${g.id}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
   const optsK = sel => S.kinds.map(k => `<option value="${esc(k.id)}" ${k.id === sel ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
-  openSheet(`<h2>Add ${items.length} template${items.length > 1 ? 's' : ''}</h2>
-    ${skipped.length ? `<p class="note" style="margin-top:-6px">Left out ${skipped.length} you already have: ${esc(skipped.join('; '))}.</p>` : ''}
-    ${items.map((t, i) => `<div class="card" style="margin-bottom:10px"><div class="row" style="align-items:flex-start;gap:12px">
-      <div style="flex:0 0 84px;height:84px;display:grid;place-items:center">${tplArt(t, S.previewWoods)}</div>
-      <div><div class="row"><input data-i="${i}" data-k="code" value="${esc(t.code)}" style="flex:.6"><input data-i="${i}" data-k="name" value="${esc(t.name)}"></div>
-        <select data-i="${i}" data-k="group" style="margin-top:8px">${optsG(t.group)}</select>
-        <select data-i="${i}" data-k="kind" style="margin-top:8px" ${t.group === 'kitchen-head' ? '' : 'hidden'}>${optsK(t.kind)}</select>
-        <div class="small muted" style="margin-top:6px">${t.joint ? (t.joint.kind === 'tail' ? 'Dovetail tail found' : 'Dovetail socket found') : 'No dovetail found'}${t.punches.length ? ` · ${t.punches.length} punch mark${t.punches.length > 1 ? 's' : ''}` : ''}${allTemplates().some(x => x.id === t.id) ? ' · <b>replaces the current ' + esc(t.code) + '</b>' : ''}</div></div></div></div>`).join('')}
-    <button class="swrow" id="imPr"><div class="grow"><div class="t">I've printed these</div></div><span class="switch"><i></i></span></button>
-    <button class="btn primary wide" id="imOk" style="margin-top:12px">Add to catalog</button>`);
-  let printed = false;
-  $('#imPr').onclick = () => { printed = !printed; $('#imPr .switch').classList.toggle('on', printed); };
-  $$('#sheetCard [data-i]').forEach(el => el.onchange = () => {
-    const t = items[+el.dataset.i]; t[el.dataset.k] = el.value.trim();
-    if (el.dataset.k === 'group') { const ks = $(`#sheetCard select[data-i="${el.dataset.i}"][data-k="kind"]`); ks.hidden = el.value !== 'kitchen-head'; if (!ks.hidden && !t.kind) t.kind = ks.value; }
-    if (el.dataset.k === 'code') t.id = t.code = el.value.trim().toUpperCase();
-  });
-  $('#imOk').onclick = () => {
-    for (const t of items) {
-      if (t.group !== 'kitchen-head') delete t.kind;
-      if (!t.print) delete t.print;
-      if (t._buf) { t.stlName = t.file; photoPut('stl:' + t.id, bufToDataUrl(t._buf)); }
-      delete t._buf;
-      const prev = tplById(t.id);
-      if (prev && !t.inspiration) t.inspiration = prev.inspiration || '';
-      S.templates = S.templates.filter(x => x.id !== t.id); S.templates.push(t);
-      if (printed) S.printed[t.id] = today();
-    }
-    save(); catGroup = items[0].group; closeSheet(); render(); toast(`Added ${items.map(t => t.code).join(', ')}`);
+  const about = t => {   // what happens to the template that has this number now
+    const n = t.cur ? usesOf(t.cur.id).length : 0; if (!t.cur) return '';
+    const lead = t.old ? `This is the ${esc(t.code)} from before your current one.` : !t.same ? `Takes over from ${esc(t.cur.name)}.` : fresh.length > 1 ? 'New version.' : '';
+    const keep = n ? `${nPieces(n)} ${n > 1 ? 'keep' : 'keeps'} ${t.old ? 'the newer shape' : t.same ? 'the old shape' : esc(t.cur.name)}.` : '';
+    return `${lead || keep ? `<p class="imp-new">${lead ? `<b>${lead}</b> ` : ''}${keep}</p>` : ''}${t.cur.joint && !t.joint ? `<p class="imp-warn">No dovetail found, and the ${esc(t.code)} you have now has one. Is this the right file?</p>` : ''}`;
   };
+  const show = () => {
+    const ups = fresh.filter(t => t.cur), adds = fresh.length - ups.length;
+    openSheet(`<h2>${ups.length && adds ? `Update ${ups.length}, add ${adds}` : ups.length === 1 ? (ups[0].old ? `Go back to an older ${esc(ups[0].code)}?` : `New version of ${esc(ups[0].code)}`) : ups.length ? `New versions of ${ups.length} templates` : `Add ${adds} template${adds > 1 ? 's' : ''}`}</h2>
+      ${skipped.length ? `<p class="note" style="margin:-6px 2px 12px">Left out ${skipped.length} you already have${skipped.length <= 3 ? ': ' + esc(skipped.join('; ')) : ''}.</p>` : ''}
+      ${fresh.map((t, i) => `<div class="card imp"><div class="imp-top">
+        <div class="imp-pv">${tplArt(t.cur ? { ...t, printColor: t.cur.printColor, print: t.cur.print } : t, S.previewWoods)}</div>
+        <div class="grow">${t.old ? `<div class="t">${esc(t.code)} ${esc(t.name)}</div>` : `<div class="row"><input data-i="${i}" data-k="code" value="${esc(t.code)}" aria-label="Number" autocapitalize="characters" autocomplete="off" style="flex:.6"><input data-i="${i}" data-k="name" value="${esc(t.name)}" aria-label="Name" autocomplete="off"></div>`}
+          ${about(t)}
+          ${t.cur ? '' : `<select data-i="${i}" data-k="group" aria-label="Section" style="margin-top:8px">${optsG(t.group)}</select>
+          <select data-i="${i}" data-k="kind" aria-label="Kind of head" style="margin-top:8px" ${t.group === 'kitchen-head' ? '' : 'hidden'}>${optsK(t.kind)}</select>`}
+          ${t.cur && t.cur.joint && !t.joint ? '' : `<div class="small muted" style="margin-top:6px">${t.joint ? (t.joint.kind === 'tail' ? 'Dovetail tail found' : 'Dovetail socket found') : 'No dovetail found'}${t.punches.length ? ` · ${t.punches.length} punch mark${t.punches.length > 1 ? 's' : ''}` : ''}</div>`}</div></div>
+        ${t.ask ? `<label class="f">Inspiration <span>(goes in the story)</span></label><textarea data-i="${i}" data-k="inspiration" placeholder="Where the shape came from">${esc(t.inspiration)}</textarea>` : ''}</div>`).join('')}
+      <button class="swrow" id="imPr"><div class="grow"><div class="t">${fresh.length > 1 ? 'I’ve printed these' : 'I’ve printed it'}</div></div><span class="switch ${printed ? 'on' : ''}"><i></i></span></button>
+      <button class="btn primary wide" id="imOk" style="margin-top:12px">${ups.length && !adds ? (ups.length > 1 ? 'Use the new versions' : ups[0].old ? 'Use the older one' : 'Use the new version') : 'Add to catalog'}</button>`);
+    $('#imPr').onclick = () => { printed = !printed; $('#imPr .switch').classList.toggle('on', printed); };
+    $$('#sheetCard [data-i]').forEach(el => el.onchange = () => {
+      const t = fresh[+el.dataset.i], k = el.dataset.k, val = el.value.trim();
+      if (k === 'code') { t.code = val.toUpperCase().replace(/[^A-Z0-9]/g, '') || t.code; settle(t); return show(); }
+      t[k] = val; if (k === 'name' || k === 'inspiration') t.typed = { ...t.typed, [k]: val };
+      if (k === 'group') { if (val === 'kitchen-head') t.kind ||= guessKind(t._name); show(); }
+    });
+    $('#imOk').onclick = () => {
+      const f = document.activeElement; if (f && f.dataset && f.dataset.k && f.dataset.k !== 'code') f.onchange && f.onchange();   // whatever you were still typing counts
+      const was = catalogSnap(), kept = []; let last;
+      for (const t of fresh) {
+        if (t.old && backTo(t.old.id)) { last = t.cur; if (printed) S.printed[t.old.id] ||= today(); continue; }
+        const n = { code: t.code, name: t.name || t._name, group: t.group, inspiration: t.inspiration || '', builtin: false, holeDia: t.holeDia, w: t.w, h: t.h, d: t.d, hollowD: t.hollowD, punches: t.punches, hang: t.hang, joint: t.joint, file: t.file, stlName: t.file };
+        if (t.group === 'kitchen-head') n.kind = t.kind; if (t.group === 'shop-extras') n.print = true;
+        const cur = placeTemplate(n); if (cur) kept.push(...usesOf(cur.id)); last = n;
+        photoPut('stl:' + n.id, bufToDataUrl(t._buf)); if (printed) S.printed[n.id] = today();
+      }
+      const up = fresh.filter(t => t.cur).map(t => t.code), add = fresh.filter(t => !t.cur).map(t => t.code);
+      save(); catGroup = last.group; closeSheet(); render();
+      catalogToast(fresh.length === 1 && fresh[0].old ? `${up[0]} is the earlier version again` : [up.length && `${up.join(', ')} updated`, add.length && `${up.length ? 'added' : 'Added'} ${add.join(', ')}`].filter(Boolean).join(', ') + (kept.length ? `. ${nPieces(kept.length)} ${kept.length > 1 ? 'keep' : 'keeps'} the old shape` : ''), was);
+    };
+  };
+  show();
 }
 function parseSVG(text) {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
@@ -2904,7 +3144,7 @@ async function addSvgTemplate() {
   const [file] = await pickFiles('.svg,image/svg+xml'); if (!file) return;
   let shape; try { shape = parseSVG(await readText(file)); } catch (e) { return toast('Could not read that SVG: ' + e.message); }
   const nm = G.nameFromFile(file.name);
-  const t = { id: nm.code || uid(), code: nm.code || '', name: nm.name, group: catGroup || S.groups[0].id, builtin: false, inspiration: '', punches: [], ...shape };
+  const t = { code: nm.code || '', name: nm.name, group: catGroup || S.groups[0].id, builtin: false, inspiration: '', punches: [], ...shape };
   const nextCode = gid => { const g = groupById(gid), nums = allTemplates().filter(x => x.group === gid).map(x => parseInt(String(x.code).replace(/\D/g, '')) || 0); return (g.prefix || '') + ((nums.length ? Math.max(...nums) : 0) + 1); };
   if (!t.code) t.code = nextCode(t.group);
   const dup = allTemplates(true).find(x => G.sameShape(t, x));
@@ -2920,9 +3160,9 @@ async function addSvgTemplate() {
   $('#nok').onclick = () => {
     let gid = $('#ng').value;
     if (gid === '+') { const name = $('#ngn').value.trim(); if (!name) return toast('Name the new group'); gid = 'g-' + uid(); S.groups.push({ id: gid, name, prefix: $('#ngp').value.trim().toUpperCase() }); }
-    t.group = gid; t.code = $('#nc').value.trim() || t.code; t.id = t.code || t.id; t.name = $('#nn').value.trim() || t.name;
+    t.group = gid; t.code = $('#nc').value.trim() || t.code; t.name = $('#nn').value.trim() || t.name;
     if (t.group === 'kitchen-head') t.kind = guessKind(t.name);
-    S.templates = S.templates.filter(x => x.id !== t.id); S.templates.push(t); save(); catGroup = gid; closeSheet(); render(); toast(`Added ${t.code}`);
+    const was = catalogSnap(), cur = placeTemplate(t); save(); catGroup = gid; closeSheet(); render(); catalogToast(cur ? `${t.code} updated` : `Added ${t.code}`, was);
   };
 }
 
@@ -3230,7 +3470,7 @@ VIEWS.shop = () => {
   const byWood = {}; sold.forEach(p => uniqWoods(p.woods).forEach(w => { byWood[w.id] ||= 0; byWood[w.id]++; }));
   const recent = [...soldAll].sort((a, b) => (b.soldDate || '').localeCompare(a.soldDate || '')).slice(0, 5);
   const rangeName = { year: `in ${yr}`, '12': 'in the last 12 months', all: 'all time' }[shopRange];
-  const g = S.settings.gh;
+  const g = S.settings.gh, bl = blades(), hasKnives = S.types.some(t => t.id === 'knife');
   v.innerHTML = `
     <div class="filters">${[['year', 'This year'], ['12', 'Last 12 months'], ['all', 'All time']].map(([k, l]) => `<button data-r="${k}" class="${shopRange === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="stats">
@@ -3239,6 +3479,7 @@ VIEWS.shop = () => {
       <div class="stat"><b>${ready.length}</b><span>finished${asking ? `, ${fmt$(asking)} asking` : ''}</span></div>
       <div class="stat"><b>${building.length}</b><span>on the bench</span></div>
       <div class="stat"><b>${S.pieces.length}</b><span>pieces logged</span></div>
+      ${hasKnives ? `<button class="stat tap ${bl && bl.low ? 'low' : ''}" id="blades"><div class="grow">${bl ? `<b>${bl.left}</b><span>${bl.left === 1 ? 'blade' : 'blades'}${bl.ordered ? `, ordered ${shortDate(bl.ordered)}` : bl.low && bl.left ? ', running low' : ' left'}</span>` : '<b class="quiet">Blades</b><span>Count them once, and Bench keeps track</span>'}</div>${ICON.chev}</button>` : ''}
     </div>
     ${soldAll.some(p => ym(p.soldDate) >= months[0]) ? `<div class="chart"><div class="ttl">Sales by month <span id="cpick">Tap a month</span></div>${salesChart(soldAll, months)}</div>` : ''}
     ${sold.length ? `<div class="sec">What sells</div>${rankCard(Object.entries(byType).sort((a, b) => b[1][0] - a[1][0]).map(([k, [n, $]]) => [k, n, $]), (n, $) => `${n} sold${$ ? `, ${fmt$($)}` : ''}`)}
@@ -3257,6 +3498,7 @@ VIEWS.shop = () => {
     </div>
     <p class="note center" style="margin-top:26px">Bench ${APP_VERSION}</p><div style="height:20px"></div>`;
   $$('[data-r]', v).forEach(b => b.onclick = () => { shopRange = b.dataset.r; render(); });
+  $('#blades')?.addEventListener('click', bladesSheet);
   $$('[data-id]', v).forEach(b => b.onclick = () => go('piece', { id: b.dataset.id }));
   $$('[data-go]', v).forEach(b => b.onclick = () => go(b.dataset.go));
   $$('.cbar', v).forEach(bar => bar.onclick = () => {

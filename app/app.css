@@ -779,3 +779,26 @@ button.check { position: relative; }
 button.check::after { content: ''; position: absolute; inset: -7px; }
 .fn2 { display: block; font-size: 11px; line-height: 1.1; font-weight: 650; }
 #topActions .btn.small svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 2.1.9: new versions of a template, blades on hand */
+.imp { margin-bottom: 10px; }
+.imp-top { display: flex; align-items: flex-start; gap: 12px; }
+.imp-pv { flex: 0 0 84px; height: 84px; display: grid; place-items: center; }
+.imp-pv svg { width: 100%; height: 100%; }
+.imp-new, .imp-warn { margin: 9px 0 0; font-size: 14px; line-height: 1.4; }
+.imp-new { color: var(--ink-2); }
+.imp-new b { font-weight: 650; color: var(--ink); }
+.imp-warn { color: var(--danger); }
+.imp .t { font-size: 16px; font-weight: 640; }
+.imp textarea { min-height: 76px; }
+.stat.tap { display: flex; align-items: center; gap: 10px; transition: background-color .15s; }
+.stat.tap:active { background: var(--surface-2); }
+.stat.low b { color: var(--danger); }
+.stepper.count button { width: 56px; height: 56px; font-size: 26px; }
+.stepper.count input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: center; font-size: 34px; font-weight: 760; font-stretch: 118%; font-variant-numeric: tabular-nums; }
+.addn { gap: 8px; margin-top: 8px; }
+.sheet-card .addn .btn { padding: 0; font-variant-numeric: tabular-nums; }
+.lowline { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--danger-tint); color: var(--danger); }
+.lowline .grow { min-height: 40px; font-size: 15px; font-weight: 650; line-height: 1.25; }
+.lowline .grow span { display: block; margin-top: 1px; font-size: 13px; font-weight: 450; }
+.lowline .btn { flex: none; background: var(--surface); color: var(--ink); }
